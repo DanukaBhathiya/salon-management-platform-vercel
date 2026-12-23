@@ -1,0 +1,95 @@
+# Deployment findings
+
+Researched from provider documentation on 2026-12-23. **Nothing has been deployed yet.**
+Prices exclude tax and overages. Recheck limits and prices before launch.
+
+## Recommended setup
+
+| Part | Choice | Approximate monthly cost |
+|---|---|---|
+| Web app and API | Vercel Pro, region `sin1` | $20 |
+| Database and files | Supabase Pro, Singapore `ap-southeast-1` | $25 |
+| Worker | Railway Hobby, Singapore | $5 |
+| Redis | Upstash Fixed 250 MB, Singapore | $10 |
+| **Total** | | **about $60** |
+
+Use Singapore for everything: Vercel and Supabase also offer Mumbai, but none of the
+worker hosts compared (Railway, Render, Fly.io) lists it. Railway describes Hobby as for
+solo developers and side projects; confirm that commercial use is allowed. Its Pro plan is $20.
+
+Free plans suit development only. Vercel Hobby is limited to personal or non-commercial
+use, and Supabase Free pauses after a week of inactivity and has no automatic backups.
+
+**Alternative worker host:** [Vercel Daemons](https://vercel.com/docs/daemons) (public beta)
+are always-on containers that support BullMQ, from roughly $15 a month for memory plus CPU.
+Reconsider them once they leave beta.
+
+## Vercel
+
+Create two Vercel projects from this repository, with root directories
+`frontend/salon-web` and `backend/salon-api`.
+
+- [NestJS](https://vercel.com/docs/frameworks/backend/nestjs) is detected from `src/main.ts`
+  and becomes one Function that uses the normal `app.listen()`.
+- `backend/salon-api/vercel.json` sets the build command and region. The default region is
+  `iad1` (US), which would be far from the database.
+- Set `VITE_API_BASE_URL` in the web project to the API origin, and `FRONTEND_ORIGIN` in the
+  API project to the web origin.
+- Node.js 24 is supported and is the project's minimum version.
+
+| [Limit](https://vercel.com/docs/functions/limitations) | Pro |
+|---|---|
+| Duration | 300 s default, 800 s maximum |
+| Memory / CPU | Up to 4 GB / 2 vCPU |
+| Bundle | 250 MB |
+| Request and response body | 4.5 MB (streamed responses are exempt) |
+
+Files must therefore upload directly from the browser to storage.
+
+## Supabase
+
+| Use | [Connection](https://supabase.com/docs/guides/database/connecting-to-postgres) |
+|---|---|
+| API on Vercel, `DATABASE_URL` | Transaction pooler, port 6543, with `?pgbouncer=true` |
+| Worker, `DATABASE_URL` | Session pooler, port 5432 |
+| Migrations, `DIRECT_URL` | Session pooler, or direct connection, port 5432 |
+
+- The direct connection is IPv6-only without a paid add-on, so prefer the session pooler in CI.
+- The smallest compute sizes allow 60 direct connections and 200 pooler clients. Set
+  `DATABASE_POOL_MAX` with the expected number of instances in mind.
+- Do not set a statement name generator on the Prisma adapter: the transaction pooler does
+  not support named prepared statements.
+- [Backups](https://supabase.com/docs/guides/platform/backups) on Pro are daily, kept for 7
+  days, and **do not include Storage files**. Those need a separate backup.
+- Disable the Data API, because the browser must only use the NestJS API.
+
+## Redis
+
+BullMQ [needs](https://docs.bullmq.io/guide/going-to-production) Redis 6.2 or later and the
+`noeviction` policy. Upstash's Fixed plan is recommended over pay-as-you-go because
+[idle BullMQ workers keep sending commands](https://upstash.com/docs/redis/integrations/bullmq).
+Use a `rediss://` URL so traffic is encrypted.
+
+## Release order
+
+1. Run `npm run db:migrate:deploy` once with `DIRECT_URL` set, from CI.
+2. Deploy the worker using `backend/salon-api/Dockerfile` with the command `node dist/worker.js`.
+3. Deploy the API, then the web app.
+
+Never run migrations when the API or worker starts.
+
+## Verified locally
+
+- The API, worker and migration images build and run; the API and worker run as a non-root user.
+- The API reports 503 on `/health/ready` while Redis is down, stays live, and recovers.
+- The worker finishes an active job, including its database work, before shutting down.
+- The migration matches the Prisma schema.
+
+## Still to verify on real accounts
+
+- NestJS deployment on Vercel: routing, bundle size, cold starts and logs.
+- Swagger UI assets on Vercel, which its NestJS guide does not cover. Swagger is off by default.
+- Prisma through the Supabase poolers, including under scale-out.
+- Redis and database access from Vercel and the worker host, and latency between them.
+- Direct uploads to Supabase Storage (Phase 2).
+- A worker health signal and alerts suited to the chosen host.

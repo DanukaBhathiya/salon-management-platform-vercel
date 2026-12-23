@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+backend/salon-api/src/generated/
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+*.tsbuildinfo

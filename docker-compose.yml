@@ -1,0 +1,68 @@
+name: salon-vercel
+
+x-app: &app
+  build: { context: ./backend/salon-api, target: runtime }
+  image: salon-vercel-api:local
+  profiles: [app]
+  init: true
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://salon:salon_local_only@postgres:5432/salon
+    REDIS_URL: redis://redis:6379
+    FRONTEND_ORIGIN: http://localhost:5173
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+
+services:
+  # Local-only credentials. Ports are bound to this machine.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: salon
+      POSTGRES_PASSWORD: salon_local_only
+      POSTGRES_DB: salon
+    ports: ['127.0.0.1:5434:5432']
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U salon -d salon]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    # BullMQ requires noeviction; the append-only file keeps jobs across restarts.
+    command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
+    ports: ['127.0.0.1:6380:6379']
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      retries: 30
+
+  # The services below start only with: docker compose --profile app up --build
+  migrate:
+    build: { context: ./backend/salon-api, target: migrate }
+    profiles: [app]
+    environment:
+      DIRECT_URL: postgresql://salon:salon_local_only@postgres:5432/salon
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports: ['127.0.0.1:3000:3000']
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: [node, dist/worker.js]
+    # Must exceed the longest job so active work finishes on shutdown.
+    stop_grace_period: 30s
+
+volumes:
+  postgres-data:
+  redis-data:
