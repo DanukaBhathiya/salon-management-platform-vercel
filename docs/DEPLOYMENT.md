@@ -35,6 +35,9 @@ Create two Vercel projects from this repository, with root directories
   `iad1` (US), which would be far from the database.
 - Set `VITE_API_BASE_URL` in the web project to the API origin, and `FRONTEND_ORIGIN` in the
   API project to the web origin.
+- Set `TRUST_PROXY_HOPS=1` in the API project. Otherwise every visitor shares one rate limit.
+- **Use a shared parent domain**, such as `app.example.com` and `api.example.com`. The sign-in
+  cookie is `SameSite=Strict`, so staying signed in does not work between two `*.vercel.app` addresses.
 - Node.js 24 is supported and is the project's minimum version.
 
 | [Limit](https://vercel.com/docs/functions/limitations) | Pro |
@@ -70,6 +73,12 @@ BullMQ [needs](https://docs.bullmq.io/guide/going-to-production) Redis 6.2 or la
 [idle BullMQ workers keep sending commands](https://upstash.com/docs/redis/integrations/bullmq).
 Use a `rediss://` URL so traffic is encrypted.
 
+## Email
+
+The worker sends account emails over SMTP, so any provider with SMTP works. A provider has not been
+chosen. Set `SMTP_URL`, `MAIL_FROM` and `WEB_APP_URL` on the worker only, and set up SPF and DKIM for
+the sending domain.
+
 ## Release order
 
 1. Run `npm run db:migrate:deploy` once with `DIRECT_URL` set, from CI.
@@ -88,6 +97,8 @@ Never run migrations when the API or worker starts.
 ## Still to verify on real accounts
 
 - NestJS deployment on Vercel: routing, bundle size, cold starts and logs.
+- The client IP address seen by the API on Vercel, which rate limiting depends on.
+- Email delivery through a real provider.
 - Swagger UI assets on Vercel, which its NestJS guide does not cover. Swagger is off by default.
 - Prisma through the Supabase poolers, including under scale-out.
 - Redis and database access from Vercel and the worker host, and latency between them.

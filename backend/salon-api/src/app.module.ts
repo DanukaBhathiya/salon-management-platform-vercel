@@ -1,9 +1,33 @@
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { AppConfigModule } from './config/config.module.js';
+import { ConfigService } from '@nestjs/config';
+import { AuditModule } from './audit/audit.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { appConfig } from './config/config.module.js';
+import { ApiEnv } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
+import { MembersModule } from './members/members.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { TenantsModule } from './tenants/tenants.module.js';
 
-/** HTTP API. Must never register a BullMQ processor: it runs on Vercel Functions. */
-@Module({ imports: [AppConfigModule, PrismaModule, RedisModule, HealthModule] })
+/** HTTP API. Adds jobs but must never register a BullMQ processor: it runs on Vercel Functions. */
+@Module({
+  imports: [
+    appConfig(ApiEnv),
+    PrismaModule,
+    RedisModule,
+    AuditModule,
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<ApiEnv, true>) => ({
+        connection: { url: config.get<string>('REDIS_URL'), maxRetriesPerRequest: 1 },
+      }),
+    }),
+    AuthModule,
+    TenantsModule,
+    MembersModule,
+    HealthModule,
+  ],
+})
 export class AppModule {}

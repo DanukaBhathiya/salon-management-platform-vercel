@@ -1,0 +1,36 @@
+import { applyDecorators, createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
+import type { Request } from 'express';
+import type { AuthContext, TenantContext } from './access.types.js';
+import type { Permission } from './permissions.js';
+
+export const ACCESS = 'access';
+export const TENANT_HEADER = 'X-Tenant-Id';
+
+export type AccessRule = { kind: 'public' } | { kind: 'user' } | { kind: 'tenant'; permission: Permission };
+const access = (rule: AccessRule) => SetMetadata(ACCESS, rule);
+
+/** Anyone may call this. */
+export const Public = () => access({ kind: 'public' });
+
+/** Any signed-in user may call this. It must only touch that user's own data. */
+export const SignedIn = () => applyDecorators(access({ kind: 'user' }), ApiBearerAuth());
+
+/** Requires an active membership of the selected tenant whose roles grant the permission. */
+export const RequirePermission = (permission: Permission) =>
+  applyDecorators(
+    access({ kind: 'tenant', permission }),
+    ApiBearerAuth(),
+    ApiHeader({ name: TENANT_HEADER, required: true, description: 'Selected tenant. Checked against your membership.' }),
+  );
+
+const fromRequest = <K extends 'auth' | 'tenant'>(key: K) =>
+  createParamDecorator((_: unknown, context: ExecutionContext) => {
+    const value = context.switchToHttp().getRequest<Request>()[key];
+    if (!value) throw new Error(`The route's access decorator does not provide "${key}"`);
+    return value;
+  });
+
+export const CurrentAuth = fromRequest('auth') as () => ParameterDecorator;
+export const CurrentTenant = fromRequest('tenant') as () => ParameterDecorator;
+export type { AuthContext, TenantContext };

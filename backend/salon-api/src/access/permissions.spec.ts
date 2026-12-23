@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import type { TenantRole } from '../generated/prisma/enums.js';
+import { hasPermission, type Permission } from './permissions.js';
+
+// Written out in full so that any change to the matrix must be deliberate.
+const MATRIX: [Permission, TenantRole[]][] = [
+  ['tenant:read', ['SALON_OWNER', 'SALON_MANAGER', 'EMPLOYEE']],
+  ['tenant:update', ['SALON_OWNER']],
+  ['member:read', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['member:manage', ['SALON_OWNER']],
+];
+const ROLES: TenantRole[] = ['SALON_OWNER', 'SALON_MANAGER', 'EMPLOYEE'];
+
+describe('permission matrix', () => {
+  it.each(MATRIX)('%s', (permission, allowed) => {
+    expect(ROLES.filter((role) => hasPermission([role], permission))).toEqual(allowed);
+  });
+
+  it('combines the permissions of several roles', () => {
+    expect(hasPermission(['EMPLOYEE', 'SALON_MANAGER'], 'member:read')).toBe(true);
+  });
+
+  it('grants nothing without a role', () => {
+    expect(hasPermission([], 'tenant:read')).toBe(false);
+  });
+});

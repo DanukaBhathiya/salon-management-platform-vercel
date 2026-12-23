@@ -1,13 +1,12 @@
 import 'reflect-metadata';
-import { ConsoleLogger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
-import type { Env } from './config/env.js';
+import { AppLogger } from './common/logging/app-logger.js';
+import type { ApiEnv } from './config/env.js';
 
-const app = await NestFactory.create(AppModule, {
-  logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
-});
+const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: new AppLogger() });
 configureApp(app);
-await app.listen(app.get<ConfigService<Env, true>>(ConfigService).get('PORT', { infer: true }), '0.0.0.0');
+await app.listen(app.get<ConfigService<ApiEnv, true>>(ConfigService).get<number>('PORT'), '0.0.0.0');

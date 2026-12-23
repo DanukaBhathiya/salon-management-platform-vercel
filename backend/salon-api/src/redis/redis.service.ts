@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
-import type { Env } from '../config/env.js';
+import type { BaseEnv } from '../config/env.js';
 
 /** Fail-fast client for API requests. BullMQ workers use their own connections. */
 @Injectable()
@@ -9,7 +9,7 @@ export class RedisService implements OnApplicationShutdown {
   private readonly logger = new Logger(RedisService.name);
   readonly client: Redis;
 
-  constructor(config: ConfigService<Env, true>) {
+  constructor(config: ConfigService<BaseEnv, true>) {
     this.client = new Redis(config.get('REDIS_URL', { infer: true }), {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
