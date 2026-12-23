@@ -18,3 +18,174 @@ model SystemSetting {
 
   @@map("system_settings")
 }
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+/// Platform staff only. Gives no access to tenant endpoints.
+enum PlatformRole {
+  SUPER_ADMIN
+}
+
+/// Every user can act as a booking customer, so CUSTOMER is not a stored role.
+enum TenantRole {
+  SALON_OWNER
+  SALON_MANAGER
+  EMPLOYEE
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum SessionRevocationReason {
+  SIGNED_OUT
+  PASSWORD_CHANGED
+  TOKEN_REUSE
+}
+
+enum ActionTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model User {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Always lower case; enforced by a check constraint.
+  email           String        @unique
+  passwordHash    String        @map("password_hash")
+  fullName        String        @map("full_name")
+  status          UserStatus    @default(ACTIVE)
+  platformRole    PlatformRole? @map("platform_role")
+  emailVerifiedAt DateTime?     @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships  TenantMembership[]
+  sessions     Session[]
+  actionTokens ActionToken[]
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+/// One sign-in on one device.
+model Session {
+  id               String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String                   @map("user_id") @db.Uuid
+  expiresAt        DateTime                 @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime?                @map("revoked_at") @db.Timestamptz(3)
+  revocationReason SessionRevocationReason? @map("revocation_reason")
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Single use. Used tokens are kept so that reuse can be detected.
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+/// Single-use tokens sent in account emails.
+model ActionToken {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String             @map("user_id") @db.Uuid
+  purpose   ActionTokenPurpose
+  tokenHash String             @unique @map("token_hash")
+  expiresAt DateTime           @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?          @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("action_tokens")
+}
+
+/// A salon business: the unit of data isolation.
+model Tenant {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  status    TenantStatus @default(ACTIVE)
+  /// IANA time zone ID.
+  timezone  String       @default("Asia/Colombo")
+  /// ISO 4217 code.
+  currency  String       @default("LKR") @db.Char(3)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships TenantMembership[]
+  auditLogs   AuditLog[]
+
+  @@map("tenants")
+}
+
+model TenantMembership {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String           @map("tenant_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  status    MembershipStatus @default(ACTIVE)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles  MembershipRole[]
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("tenant_memberships")
+}
+
+model MembershipRole {
+  membershipId String     @map("membership_id") @db.Uuid
+  role         TenantRole
+
+  membership TenantMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, role])
+  @@map("membership_roles")
+}
+
+/// Append only.
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Null for account events that belong to no tenant.
+  tenantId    String?  @map("tenant_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String   @map("target_id") @db.Uuid
+  metadata    Json?
+  requestId   String?  @map("request_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actor  User?   @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}

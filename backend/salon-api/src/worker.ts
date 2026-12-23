@@ -1,10 +1,11 @@
 import 'reflect-metadata';
-import { ConsoleLogger, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { AppLogger } from './common/logging/app-logger.js';
 import { WorkerModule } from './worker.module.js';
 
 const app = await NestFactory.createApplicationContext(WorkerModule, {
-  logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
+  logger: new AppLogger(),
 });
 // On SIGTERM, Nest closes BullMQ workers, which finish active jobs first.
 app.enableShutdownHooks();

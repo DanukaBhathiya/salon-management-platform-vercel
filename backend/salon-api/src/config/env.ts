@@ -1,15 +1,10 @@
-import { plainToInstance, Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsString, Matches, Max, Min, validateSync } from 'class-validator';
+import { plainToInstance, Transform, Type, type ClassConstructor } from 'class-transformer';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsString, Matches, Max, Min, MinLength, validateSync } from 'class-validator';
 
-export class Env {
+/** Settings shared by the API and the worker. */
+export class BaseEnv {
   @IsIn(['development', 'test', 'production'])
   NODE_ENV: 'development' | 'test' | 'production' = 'development';
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  @Max(65535)
-  PORT: number = 3000;
 
   @Matches(/^postgres(ql)?:\/\//, { message: 'DATABASE_URL must be a PostgreSQL URL' })
   DATABASE_URL!: string;
@@ -22,20 +17,52 @@ export class Env {
 
   @Matches(/^rediss?:\/\//, { message: 'REDIS_URL must be a Redis URL' })
   REDIS_URL!: string;
+}
+
+export class ApiEnv extends BaseEnv {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  PORT: number = 3000;
 
   /** Comma-separated list of browser origins allowed to call the API. */
   @IsString()
   @IsNotEmpty()
   FRONTEND_ORIGIN: string = 'http://localhost:5173';
 
+  @IsString({ message: 'JWT_ACCESS_SECRET is required' })
+  @MinLength(32, { message: 'JWT_ACCESS_SECRET must have at least 32 characters' })
+  JWT_ACCESS_SECRET!: string;
+
+  /** Number of trusted reverse proxies in front of the API. Used to find the client IP. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  TRUST_PROXY_HOPS: number = 0;
+
   @Transform(({ value }: { value: unknown }) => value === true || value === 'true')
   @IsBoolean()
   SWAGGER_ENABLED: boolean = false;
 }
 
+export class WorkerEnv extends BaseEnv {
+  @Matches(/^smtps?:\/\//, { message: 'SMTP_URL must be an SMTP URL' })
+  SMTP_URL!: string;
+
+  @IsString({ message: 'MAIL_FROM is required' })
+  @IsNotEmpty()
+  MAIL_FROM!: string;
+
+  /** Public web app address used in email links. */
+  @Matches(/^https?:\/\/[^/]+$/, { message: 'WEB_APP_URL must be an origin without a trailing slash' })
+  WEB_APP_URL: string = 'http://localhost:5173';
+}
+
 /** Fails startup on bad configuration. Never includes values, which may be secrets. */
-export function validateEnv(raw: Record<string, unknown>): Env {
-  const env = plainToInstance(Env, raw, { exposeDefaultValues: true });
+export function validateEnv<T extends BaseEnv>(schema: ClassConstructor<T>, raw: Record<string, unknown>): T {
+  const env = plainToInstance(schema, raw, { exposeDefaultValues: true });
   const errors = validateSync(env, { skipMissingProperties: false });
   if (errors.length > 0) {
     const details = errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; ');

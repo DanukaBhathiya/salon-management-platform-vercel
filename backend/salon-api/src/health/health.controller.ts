@@ -1,11 +1,15 @@
 import { Controller, Get, Header, HttpStatus, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Public } from '../access/access.decorators.js';
+import { RawResponse } from '../common/api/response.js';
 import { HealthDto, ReadinessDto } from './health.dto.js';
 import { HealthService } from './health.service.js';
 
 @ApiTags('health')
 @Controller('health')
+@Public()
+@RawResponse()
 export class HealthController {
   constructor(private readonly health: HealthService) {}
 

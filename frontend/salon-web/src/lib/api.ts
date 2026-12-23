@@ -1,13 +1,113 @@
 /** Empty in development, where Vite proxies /api to the local server. */
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
 
-export interface Health {
-  status: 'ok' | 'unavailable';
-  timestamp: string;
+export type TenantRole = 'SALON_OWNER' | 'SALON_MANAGER' | 'EMPLOYEE';
+
+export interface CurrentUser {
+  id: string;
+  email: string;
+  fullName: string;
+  emailVerified: boolean;
+  platformRole: 'SUPER_ADMIN' | null;
+  memberships: {
+    tenantId: string;
+    tenantName: string;
+    tenantStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+    roles: TenantRole[];
+  }[];
 }
 
-export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
-  const response = await fetch(`${baseUrl}/api/v1/health`, { signal });
-  if (!response.ok) throw new Error(`Health check failed with status ${response.status}`);
-  return (await response.json()) as Health;
+interface AuthResult {
+  accessToken: string;
+  user: CurrentUser;
 }
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly errors: { field: string; message: string }[] = [],
+  ) {
+    super(message);
+  }
+}
+
+// Kept in memory only, so injected scripts cannot read it from browser storage.
+let accessToken: string | null = null;
+
+async function send<T>(path: string, method: 'POST', body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1${path}`, {
+      method,
+      credentials: 'include',
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check your connection and try again.');
+  }
+  const payload = (await response.json().catch(() => null)) as
+    | { success: true; data: T }
+    | { success: false; code: string; message: string; errors: { field: string; message: string }[] }
+    | null;
+  if (!payload) throw new ApiError(response.status, 'UNEXPECTED_RESPONSE', 'Something went wrong. Please try again.');
+  if (!payload.success) throw new ApiError(response.status, payload.code, payload.message, payload.errors);
+  return payload.data;
+}
+
+const signedIn = ({ accessToken: token, user }: AuthResult): CurrentUser => {
+  accessToken = token;
+  return user;
+};
+
+let refreshing: Promise<CurrentUser> | null = null;
+
+/** Refresh tokens are single use, so only one refresh may run at a time across all tabs. */
+export function restoreSession(): Promise<CurrentUser> {
+  const refresh = async () => {
+    const attempt = () => send<AuthResult>('/auth/refresh', 'POST');
+    try {
+      return signedIn(await attempt());
+    } catch (error) {
+      // Another tab got there first, and the browser now has its newer cookie.
+      if (error instanceof ApiError && error.code === 'REFRESH_ALREADY_ROTATED') return signedIn(await attempt());
+      throw error;
+    }
+  };
+  // Older browsers have no Web Locks; the retry above covers them.
+  const locks = navigator.locks as LockManager | undefined;
+  refreshing ??= (locks ? locks.request('salon-session-refresh', refresh) : refresh()).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+/** For signed-in requests: renews an expired access token once, then retries. */
+async function authorized<T>(path: string, method: 'POST', body?: unknown): Promise<T> {
+  try {
+    return await send<T>(path, method, body);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    await restoreSession();
+    return send<T>(path, method, body);
+  }
+}
+
+export const login = async (input: { email: string; password: string }) =>
+  signedIn(await send<AuthResult>('/auth/login', 'POST', input));
+export const register = async (input: { fullName: string; email: string; password: string }) =>
+  signedIn(await send<AuthResult>('/auth/register', 'POST', input));
+export const logout = async (): Promise<void> => {
+  await send('/auth/logout', 'POST');
+  accessToken = null;
+};
+export const verifyEmail = (token: string) => send<null>('/auth/verify', 'POST', { token });
+export const forgotPassword = (input: { email: string }) => send<null>('/auth/forgot-password', 'POST', input);
+export const resetPassword = (input: { token: string; password: string }) =>
+  send<null>('/auth/reset-password', 'POST', input);
+export const resendVerification = () => authorized<null>('/auth/resend-verification', 'POST');
