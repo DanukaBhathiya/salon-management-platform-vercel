@@ -28,6 +28,9 @@ limited by rate limiting. Sign-in and password reset do not reveal it.
 2. `AccessGuard` loads the user's active membership of that tenant, and creates the `TenantContext`.
 3. Services take the `TenantContext` and include its `tenantId` in every query.
 
+Branches, services and categories are linked by `(tenant_id, id)` pairs, so PostgreSQL also refuses a
+link between two tenants, even if a service forgets to check.
+
 A tenant that does not exist and one you do not belong to give the same answer. A record in another
 tenant gives `404`.
 
@@ -46,12 +49,18 @@ restrict the API itself, which connects as the table owner.
 | `tenant:update` | Yes | No | No |
 | `member:read` | Yes | Yes | No |
 | `member:manage` | Yes | No | No |
+| `salon:read` | Yes | Yes | Yes |
+| `salon:update`, `salon:publish` | Yes | No | No |
+| `branch:read` | Yes | Yes | Yes |
+| `branch:manage` | Yes | No | No |
+| `service:read` | Yes | Yes | Yes |
+| `service:manage` | Yes | Yes | No |
 
 - The matrix is defined in `backend/salon-api/src/access/permissions.ts` and tested.
 - A business always keeps at least one owner.
 - `SUPER_ADMIN` gives no access to tenant endpoints. Its own audited endpoints come in Phase 5.
 - Any user can be a booking customer, so `CUSTOMER` is not a stored role.
-- Branch-level limits come with branches in Phase 2.
+- Roles apply to the whole business. Limiting a manager to certain branches is not built yet.
 
 ## Logs and audit
 

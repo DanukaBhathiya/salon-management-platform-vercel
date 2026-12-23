@@ -5,10 +5,13 @@ import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { appConfig } from './config/config.module.js';
 import { ApiEnv } from './config/env.js';
+import { BranchesModule } from './branches/branches.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MembersModule } from './members/members.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { SalonModule } from './salon/salon.module.js';
+import { ServicesModule } from './services/services.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
 
 /** HTTP API. Adds jobs but must never register a BullMQ processor: it runs on Vercel Functions. */
@@ -27,6 +30,9 @@ import { TenantsModule } from './tenants/tenants.module.js';
     AuthModule,
     TenantsModule,
     MembersModule,
+    SalonModule,
+    BranchesModule,
+    ServicesModule,
     HealthModule,
   ],
 })

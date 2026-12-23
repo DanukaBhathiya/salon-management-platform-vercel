@@ -5,9 +5,21 @@ import type { TenantRole } from '../generated/prisma/enums.js';
  * SUPER_ADMIN is deliberately absent: it gives no access to tenant endpoints.
  */
 export const ROLE_PERMISSIONS = {
-  SALON_OWNER: ['tenant:read', 'tenant:update', 'member:read', 'member:manage'],
-  SALON_MANAGER: ['tenant:read', 'member:read'],
-  EMPLOYEE: ['tenant:read'],
+  SALON_OWNER: [
+    'tenant:read',
+    'tenant:update',
+    'member:read',
+    'member:manage',
+    'salon:read',
+    'salon:update',
+    'salon:publish',
+    'branch:read',
+    'branch:manage',
+    'service:read',
+    'service:manage',
+  ],
+  SALON_MANAGER: ['tenant:read', 'member:read', 'salon:read', 'branch:read', 'service:read', 'service:manage'],
+  EMPLOYEE: ['tenant:read', 'salon:read', 'branch:read', 'service:read'],
 } as const satisfies Record<TenantRole, readonly string[]>;
 
 export type Permission = (typeof ROLE_PERMISSIONS)[TenantRole][number];

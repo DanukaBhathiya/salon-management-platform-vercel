@@ -96,6 +96,12 @@ export async function startTestApp(redisIndex: number) {
     return { id: user.id, email, token: accessToken, cookie: cookieOf(response) };
   };
 
+  const createTenant = async (name: string) => {
+    const owner = await register({ verified: true });
+    const response = await as(owner).post('/tenants').send({ name }).expect(201);
+    return { owner, tenantId: dataOf<{ id: string }>(response).id };
+  };
+
   /** There is no invitation endpoint until Phase 2, so members are added directly. */
   const addMember = async (tenantId: string, roles: TenantRole[], user?: TestUser) => {
     const member = user ?? (await register());
@@ -132,7 +138,7 @@ export async function startTestApp(redisIndex: number) {
     await Promise.all([app.close(), worker.close()]);
   };
 
-  return { app, worker, prisma, redisUrl: process.env.REDIS_URL!, http, as, post, register, addMember, mailedToken, mailCount, resetRateLimits, close };
+  return { app, worker, prisma, redisUrl: process.env.REDIS_URL!, http, as, post, register, createTenant, addMember, mailedToken, mailCount, resetRateLimits, close };
 }
 
 export type TestApp = Awaited<ReturnType<typeof startTestApp>>;

@@ -1,39 +1,6 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from './App';
-
-type Handler = (body: unknown) => Response;
-const user = { id: 'u1', email: 'owner@salon.test', fullName: 'Nimali', emailVerified: false, platformRole: null, memberships: [] };
-const ok = (data: unknown = null) => () => Response.json({ success: true, data });
-const fail = (status: number, code: string, message: string, errors: object[] = []) => () =>
-  Response.json({ success: false, code, message, errors }, { status });
-const visitor = fail(401, 'SESSION_EXPIRED', 'Sign in to continue.');
-const session = ok({ accessToken: 'token', user });
-
-/** Each path takes a list of answers; the last one repeats. */
-function start(path: string, api: Record<string, Handler[]>) {
-  const calls: { path: string; body: unknown }[] = [];
-  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
-    const key = url.replace('/api/v1/auth/', '');
-    const body: unknown = init.body ? JSON.parse(init.body as string) : undefined;
-    calls.push({ path: key, body });
-    const answers = api[key];
-    if (!answers?.length) return Promise.reject(new Error(`Unexpected request: ${key}`));
-    return Promise.resolve((answers.length > 1 ? answers.shift()! : answers[0]!)(body));
-  });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  return { calls, count: (key: string) => calls.filter((c) => c.path === key).length };
-}
-const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+import { click, fail, ok, session, start, type, visitor } from './test/start';
 
 afterEach(() => {
   cleanup();

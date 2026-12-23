@@ -6,6 +6,7 @@ import { ApiException } from '../common/exceptions/api.exception.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TenantRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { lockTenant } from '../tenants/lock-tenant.js';
 import type { MemberDto, MemberPageDto } from './member.dto.js';
 
 const INCLUDE = { roles: true, user: { select: { fullName: true, email: true } } } as const;
@@ -64,7 +65,7 @@ export class MembersService {
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
       // Serializes changes per tenant, so two owners cannot remove each other at the same time.
-      await tx.$queryRaw`SELECT 1 FROM tenants WHERE id = ${tenantId}::uuid FOR UPDATE`;
+      await lockTenant(tx, tenantId);
       const member = await tx.tenantMembership.findUnique({
         where: { id: memberId, tenantId, status: 'ACTIVE' },
         include: INCLUDE,

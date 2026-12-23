@@ -136,8 +136,12 @@ model Tenant {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships TenantMembership[]
-  auditLogs   AuditLog[]
+  memberships       TenantMembership[]
+  auditLogs         AuditLog[]
+  salon             Salon?
+  branches          Branch[]
+  services          Service[]
+  serviceCategories ServiceCategory[]
 
   @@map("tenants")
 }
@@ -188,4 +192,147 @@ model AuditLog {
   @@index([tenantId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("audit_logs")
+}
+
+/// ARCHIVED replaces deletion, because appointments will refer to these records.
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+/// The public profile of a tenant. Its name is the tenant's name.
+model Salon {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @unique @map("tenant_id") @db.Uuid
+  slug        String    @unique
+  description String?
+  /// Contact details here are shown on the public page.
+  phone       String?
+  email       String?
+  /// Null while the profile is not public.
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  categories SalonCategoryLink[]
+
+  @@map("salons")
+}
+
+/// Fixed platform list, filled by migrations. The code is stable and readable, so it is the key.
+model SalonCategory {
+  code      String @id
+  name      String
+  sortOrder Int    @map("sort_order") @db.SmallInt
+
+  salons SalonCategoryLink[]
+
+  @@map("salon_categories")
+}
+
+model SalonCategoryLink {
+  salonId      String @map("salon_id") @db.Uuid
+  categoryCode String @map("category_code")
+
+  salon    Salon         @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  category SalonCategory @relation(fields: [categoryCode], references: [code], onDelete: Restrict)
+
+  @@id([salonId, categoryCode])
+  @@index([categoryCode])
+  @@map("salon_category_mapping")
+}
+
+// Relations below use (tenant_id, id) pairs, so the database itself refuses
+// links between records of different tenants.
+
+model Branch {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  name      String
+  address   String
+  city      String
+  phone     String?
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  openingHours BranchOpeningHours[]
+  services     ServiceBranch[]
+
+  @@unique([tenantId, id])
+  @@map("branches")
+}
+
+/// Times are minutes after midnight in the tenant's time zone. A day can have several periods.
+model BranchOpeningHours {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  /// ISO weekday: 1 is Monday, 7 is Sunday.
+  weekday  Int    @db.SmallInt
+  opensAt  Int    @map("opens_at") @db.SmallInt
+  closesAt Int    @map("closes_at") @db.SmallInt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([branchId, weekday, opensAt])
+  @@index([tenantId, branchId])
+  @@map("branch_opening_hours")
+}
+
+model ServiceCategory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  services Service[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("service_categories")
+}
+
+model Service {
+  id                  String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId            String       @map("tenant_id") @db.Uuid
+  categoryId          String?      @map("category_id") @db.Uuid
+  name                String
+  description         String?
+  durationMinutes     Int          @map("duration_minutes") @db.SmallInt
+  bufferBeforeMinutes Int          @default(0) @map("buffer_before_minutes") @db.SmallInt
+  bufferAfterMinutes  Int          @default(0) @map("buffer_after_minutes") @db.SmallInt
+  /// In the tenant's currency.
+  price               Decimal      @db.Decimal(12, 2)
+  status              RecordStatus @default(ACTIVE)
+  isPublic            Boolean      @default(true) @map("is_public")
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  category ServiceCategory? @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
+  branches ServiceBranch[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, categoryId])
+  @@map("services")
+}
+
+/// The branches that offer a service.
+model ServiceBranch {
+  tenantId  String @map("tenant_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+  branchId  String @map("branch_id") @db.Uuid
+
+  service Service @relation(fields: [tenantId, serviceId], references: [tenantId, id], onDelete: Cascade)
+  branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([serviceId, branchId])
+  @@index([tenantId, branchId])
+  @@map("service_branches")
 }

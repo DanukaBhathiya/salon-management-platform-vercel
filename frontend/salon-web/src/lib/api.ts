@@ -36,7 +36,9 @@ export class ApiError extends Error {
 // Kept in memory only, so injected scripts cannot read it from browser storage.
 let accessToken: string | null = null;
 
-async function send<T>(path: string, method: 'POST', body?: unknown): Promise<T> {
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+async function send<T>(path: string, method: Method, body?: unknown, tenantId?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/api/v1${path}`, {
@@ -44,6 +46,7 @@ async function send<T>(path: string, method: 'POST', body?: unknown): Promise<T>
       credentials: 'include',
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(tenantId ? { 'X-Tenant-Id': tenantId } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -88,13 +91,13 @@ export function restoreSession(): Promise<CurrentUser> {
 }
 
 /** For signed-in requests: renews an expired access token once, then retries. */
-async function authorized<T>(path: string, method: 'POST', body?: unknown): Promise<T> {
+export async function authorized<T>(path: string, method: Method, body?: unknown, tenantId?: string): Promise<T> {
   try {
-    return await send<T>(path, method, body);
+    return await send<T>(path, method, body, tenantId);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
     await restoreSession();
-    return send<T>(path, method, body);
+    return send<T>(path, method, body, tenantId);
   }
 }
 

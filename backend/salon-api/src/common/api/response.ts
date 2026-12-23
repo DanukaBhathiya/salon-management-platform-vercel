@@ -41,17 +41,24 @@ export class ErrorResponseDto {
   @ApiProperty({ format: 'date-time' }) timestamp!: string;
 }
 
-/** Documents the success envelope, and the shared error shape. */
-export function ApiEnvelope(model?: Type, status: HttpStatus = HttpStatus.OK) {
+const schemaOf = (model?: Type | [Type]) => {
+  if (!model) return { type: 'object', nullable: true, example: null };
+  return Array.isArray(model)
+    ? { type: 'array', items: { $ref: getSchemaPath(model[0]) } }
+    : { $ref: getSchemaPath(model) };
+};
+
+/** Documents the success envelope and the shared error shape. Use `[Model]` for a list. */
+export function ApiEnvelope(model?: Type | [Type], status: HttpStatus = HttpStatus.OK) {
   return applyDecorators(
-    ApiExtraModels(ErrorResponseDto, ...(model ? [model] : [])),
+    ApiExtraModels(ErrorResponseDto, ...[model ?? []].flat()),
     ApiResponse({
       status,
       schema: {
         properties: {
           success: { type: 'boolean', example: true },
           message: { type: 'string' },
-          data: model ? { $ref: getSchemaPath(model) } : { type: 'object', nullable: true, example: null },
+          data: schemaOf(model),
           timestamp: { type: 'string', format: 'date-time' },
         },
       },

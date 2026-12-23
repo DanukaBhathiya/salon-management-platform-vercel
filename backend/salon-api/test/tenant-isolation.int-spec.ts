@@ -32,11 +32,6 @@ describe('tenant isolation and roles', () => {
   let tenantA: string;
   let tenantB: string;
 
-  const createTenant = async (name: string) => {
-    const owner = await t.register({ verified: true });
-    const response = await t.as(owner).post('/tenants').send({ name }).expect(201);
-    return { owner, tenantId: dataOf<{ id: string }>(response).id };
-  };
   const members = async (user: TestUser, tenantId: string) =>
     dataOf<MemberPage>(await t.as(user, tenantId).get('/members').expect(200));
 
@@ -54,8 +49,8 @@ describe('tenant isolation and roles', () => {
   beforeEach(async () => {
     await t.resetRateLimits();
     [{ owner: ownerA, tenantId: tenantA }, { owner: ownerB, tenantId: tenantB }] = await Promise.all([
-      createTenant('Salon A'),
-      createTenant('Salon B'),
+      t.createTenant('Salon A'),
+      t.createTenant('Salon B'),
     ]);
   });
   afterAll(() => t?.close());

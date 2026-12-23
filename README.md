@@ -3,8 +3,9 @@
 Multi-tenant salon management and online booking SaaS. The product brief is
 [salon-management-platform-vercel-ai-agent-brief.md](salon-management-platform-vercel-ai-agent-brief.md).
 
-**Status:** Phase 1 (foundation and security). Accounts, roles and tenant isolation work.
-There are no salon features yet.
+**Status:** Phase 2 (salon operations), first half. An owner can add a business, set up its profile,
+branches, opening hours and services, preview it and mark it as published. Staff, working hours, leave
+and photo uploads are next. There is no public salon page or booking yet.
 
 | Part | Location | Stack |
 |---|---|---|

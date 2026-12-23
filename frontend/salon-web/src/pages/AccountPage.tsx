@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { useSession, useSetSession } from '../auth/session';
-import { Button, FormError, Page } from '../components/ui';
+import { Button, ButtonLink, FormError, linkClass, Page } from '../components/ui';
 import { logout, resendVerification, type TenantRole } from '../lib/api';
 
 const ROLE_NAMES: Record<TenantRole, string> = {
@@ -55,7 +56,9 @@ export function AccountPage() {
           <ul className="mt-2 divide-y divide-slate-300">
             {user.memberships.map((m) => (
               <li key={m.tenantId} className="py-2">
-                <span className="break-words text-slate-900">{m.tenantName}</span>{' '}
+                <Link to={`/manage/${m.tenantId}`} className={`${linkClass} break-words`}>
+                  {m.tenantName}
+                </Link>{' '}
                 <span className="text-sm">
                   {m.roles.map((role) => ROLE_NAMES[role]).join(', ')}
                   {m.tenantStatus !== 'ACTIVE' && ' · not active'}
@@ -64,10 +67,17 @@ export function AccountPage() {
             ))}
           </ul>
         )}
+        <div className="mt-4">
+          {user.emailVerified ? (
+            <ButtonLink to="/businesses/new">Add a business</ButtonLink>
+          ) : (
+            <p>Confirm your email address to add a business.</p>
+          )}
+        </div>
       </section>
 
       <FormError message={signOut.error?.message} />
-      <Button disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+      <Button secondary disabled={signOut.isPending} onClick={() => signOut.mutate()}>
         Sign out
       </Button>
     </Page>
