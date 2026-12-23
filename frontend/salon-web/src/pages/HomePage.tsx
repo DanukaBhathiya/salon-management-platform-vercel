@@ -6,7 +6,7 @@ export function HomePage() {
   const session = useSession();
   return (
     <Page title="Salon Management Platform">
-      <p>Accounts are ready. Salon features arrive in later phases.</p>
+      <p>Set up your business, branches and services.</p>
       {session.isError && <p role="alert">{session.error.message}</p>}
       <nav aria-label="Account" className="flex min-h-11 gap-6">
         {session.isPending ? (

@@ -2,9 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsString, Length, MaxLength, MinLength } from 'class-validator';
 import { normalizeEmail } from '../common/validation/email.js';
+import { Trim } from '../common/validation/text.js';
 import { PlatformRole, TenantRole, TenantStatus } from '../generated/prisma/enums.js';
-
-const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
 
 export class EmailDto {
   @ApiProperty({ format: 'email' })

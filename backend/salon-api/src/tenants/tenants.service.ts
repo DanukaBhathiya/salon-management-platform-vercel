@@ -2,7 +2,10 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AuthContext, TenantContext } from '../access/access.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { slugFor } from '../salon/slug.js';
+import { lockTenant } from './lock-tenant.js';
 import type { CreateTenantDto, TenantDto, UpdateTenantDto } from './tenant.dto.js';
 
 const SELECT = { id: true, name: true, status: true, timezone: true, currency: true } as const;
@@ -19,10 +22,21 @@ export class TenantsService {
     if (!auth.emailVerified) {
       throw new ApiException(HttpStatus.FORBIDDEN, 'EMAIL_NOT_VERIFIED', 'Confirm your email address first.');
     }
+    try {
+      return await this.createWithSlug(auth, dto, slugFor(dto.name));
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
+      // Another salon already has this name.
+      return this.createWithSlug(auth, dto, slugFor(dto.name, true));
+    }
+  }
+
+  private createWithSlug(auth: AuthContext, dto: CreateTenantDto, slug: string): Promise<TenantDto> {
     return this.prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({
         data: {
           ...dto,
+          salon: { create: { slug } },
           memberships: { create: { userId: auth.userId, roles: { create: { role: 'SALON_OWNER' } } } },
         },
         select: SELECT,
@@ -44,6 +58,8 @@ export class TenantsService {
 
   update({ tenantId }: TenantContext, actorUserId: string, dto: UpdateTenantDto): Promise<TenantDto> {
     return this.prisma.$transaction(async (tx) => {
+      await lockTenant(tx, tenantId);
+      if (dto.currency !== undefined) await this.assertCurrencyMayChange(tx, tenantId, dto.currency);
       const tenant = await tx.tenant.update({ where: { id: tenantId }, data: { ...dto }, select: SELECT });
       await this.audit.record(tx, {
         action: 'tenant.updated',
@@ -55,5 +71,16 @@ export class TenantsService {
       });
       return tenant;
     });
+  }
+
+  /** Prices are stored as plain amounts, so a new currency would silently change what they mean. */
+  private async assertCurrencyMayChange(tx: Prisma.TransactionClient, tenantId: string, currency: string): Promise<void> {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { currency: true, _count: { select: { services: true } } },
+    });
+    if (tenant.currency !== currency && tenant._count.services > 0) {
+      throw new ApiException(HttpStatus.CONFLICT, 'CURRENCY_LOCKED', 'The currency cannot change once services have prices.');
+    }
   }
 }

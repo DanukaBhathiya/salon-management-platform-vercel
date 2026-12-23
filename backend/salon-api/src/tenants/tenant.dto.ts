@@ -1,10 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import { IsISO4217CurrencyCode, IsString, IsTimeZone, Length } from 'class-validator';
+import { Trim } from '../common/validation/text.js';
 import { MayBeOmitted } from '../common/validation/validation.pipe.js';
 import { TenantStatus } from '../generated/prisma/enums.js';
-
-const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
 
 export class UpdateTenantDto {
   @ApiProperty({ required: false, maxLength: 120 })
