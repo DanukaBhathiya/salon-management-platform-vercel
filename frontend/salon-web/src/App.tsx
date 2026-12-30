@@ -18,6 +18,19 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 type ManagePages = typeof import('./manage/pages');
 const managePage = (name: keyof ManagePages) => lazy(async () => ({ default: (await import('./manage/pages'))[name] }));
+type AdminPages = typeof import('./admin/pages');
+const adminPage = (name: keyof AdminPages) => lazy(async () => ({ default: (await import('./admin/pages'))[name] }));
+const AdminLayout = adminPage('AdminLayout');
+const BusinessesPage = adminPage('BusinessesPage');
+const BusinessPage = adminPage('BusinessPage');
+const PaymentsPage = adminPage('PaymentsPage');
+const PlanFormPage = adminPage('PlanFormPage');
+const PlansPage = adminPage('PlansPage');
+const PlatformActivityPage = adminPage('PlatformActivityPage');
+const PlatformPage = adminPage('PlatformPage');
+const SettingsPage = adminPage('SettingsPage');
+
+const PlanPage = managePage('PlanPage');
 const ActivityPage = managePage('ActivityPage');
 const CustomerPage = managePage('CustomerPage');
 const CustomersPage = managePage('CustomersPage');
@@ -113,6 +126,7 @@ export function App() {
           <Route path="customers/:id" element={<CustomerPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="activity" element={<ActivityPage />} />
+          <Route path="plan" element={<PlanPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="branches" element={<BranchesPage />} />
           <Route path="branches/new" element={<BranchFormPage />} />
@@ -128,6 +142,24 @@ export function App() {
           <Route path="team" element={<TeamPage />} />
           <Route path="my-schedule" element={<MySchedulePage />} />
           <Route path="preview" element={<PreviewPage />} />
+        </Route>
+        <Route
+          path="admin"
+          element={
+            <RequireSession>
+              <AdminLayout />
+            </RequireSession>
+          }
+        >
+          <Route index element={<PlatformPage />} />
+          <Route path="businesses" element={<BusinessesPage />} />
+          <Route path="businesses/:id" element={<BusinessPage />} />
+          <Route path="plans" element={<PlansPage />} />
+          <Route path="plans/new" element={<PlanFormPage />} />
+          <Route path="plans/:id" element={<PlanFormPage />} />
+          <Route path="payments" element={<PaymentsPage />} />
+          <Route path="activity" element={<PlatformActivityPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

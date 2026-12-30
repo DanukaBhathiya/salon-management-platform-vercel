@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { useSession } from '../auth/session';
 import type { TenantRole } from '../lib/api';
-import { ButtonLink, linkClass, Page } from '../components/ui';
+import { ButtonLink, linkClass, navLinkClass, Page } from '../components/ui';
 
 const LINKS: [path: string, label: string, roles?: TenantRole[]][] = [
   ['', 'Overview'],
@@ -13,6 +13,7 @@ const LINKS: [path: string, label: string, roles?: TenantRole[]][] = [
   ['services', 'Services'],
   ['staff', 'Staff', ['SALON_OWNER', 'SALON_MANAGER']],
   ['team', 'Access', ['SALON_OWNER']],
+  ['plan', 'Plan', ['SALON_OWNER']],
   ['activity', 'Activity', ['SALON_OWNER']],
   ['my-schedule', 'My schedule', ['EMPLOYEE']],
   ['preview', 'Preview'],
@@ -47,7 +48,7 @@ export function ManageLayout() {
                 key={path}
                 to={path}
                 end={path === ''}
-                className="flex min-h-11 shrink-0 items-center border-b-2 border-transparent px-1.5 text-slate-700 sm:px-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-900 aria-[current=page]:border-slate-900 aria-[current=page]:font-semibold aria-[current=page]:text-slate-900"
+                className={navLinkClass}
               >
                 {label}
               </NavLink>

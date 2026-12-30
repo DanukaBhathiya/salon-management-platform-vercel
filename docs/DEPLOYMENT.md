@@ -93,6 +93,13 @@ the sending domain.
 
 Never run migrations when the API or worker starts.
 
+## Before the first salon
+
+1. Register your own account in the web app and confirm the email address.
+2. With `DATABASE_URL` set, run `node dist/admin/super-admin.js grant <email>` from `backend/salon-api`, or in the worker container.
+3. In `/admin/settings`, enter how salons pay you. Paid plans cannot be ordered before that.
+4. In `/admin/plans`, check the free plan's limits, set the real prices and limits of the others, then offer them.
+
 ## Verified locally
 
 - Uploading, checking and publishing images, in the production containers.

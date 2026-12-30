@@ -38,6 +38,11 @@ export function AccountPage() {
         <Link to="/account/details" className={`${linkClass} inline-flex min-h-11 items-center`}>
           Edit your details
         </Link>
+        {user.platformRole === 'SUPER_ADMIN' && (
+          <Link to="/admin" className={`${linkClass} inline-flex min-h-11 items-center`}>
+            Super Admin
+          </Link>
+        )}
       </nav>
 
       {!user.emailVerified && (

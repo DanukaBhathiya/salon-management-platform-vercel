@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { App } from '../App';
+import '../admin/pages';
 import '../manage/pages'; // Already loaded, so that no test waits for the first import.
 
 export type Handler = (body: unknown) => Response;

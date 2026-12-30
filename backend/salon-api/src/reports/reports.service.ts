@@ -4,6 +4,7 @@ import { invalidField } from '../common/exceptions/api.exception.js';
 import { addDays, startOfDate, toLocalTime } from '../common/time/zoned-time.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertFeature } from '../subscriptions/entitlements.js';
 import type { AppointmentReportDto, PeriodCountsDto, PeriodValueDto, ReportQuery, RevenueReportDto, SummaryDto } from './report.dto.js';
 
 const MAX_DAYS = 366;
@@ -102,6 +103,7 @@ export class ReportsService {
   }
 
   private async prepare(tenant: TenantContext, query: ReportQuery) {
+    await assertFeature(this.prisma, tenant.tenantId, 'ADVANCED_REPORTS', 'Reports are not included in your plan. The owner can change the plan.');
     const { timezone, currency } = await this.settings(tenant);
     const from = startOfDate(query.from, timezone);
     const to = startOfDate(query.to, timezone) && startOfDate(addDays(query.to, 1), timezone);

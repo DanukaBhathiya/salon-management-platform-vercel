@@ -5,6 +5,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { NotificationEvent } from '../generated/prisma/enums.js';
 import { addJobSafely } from '../queue/add-job.js';
 import { NOTIFICATION_QUEUE } from '../queue/queue.constants.js';
+import { hasFeature } from '../subscriptions/entitlements.js';
 
 /** Holds an ID only, so no personal data reaches Redis. */
 export interface NotificationJob {
@@ -55,7 +56,7 @@ export class NotificationOutbox {
     const hours = tenant.salon?.reminderHours ?? 0;
     const remindAt = new Date(startsAt.getTime() - hours * 3_600_000);
     // Someone who books later than that does not need a reminder.
-    if (status === 'CONFIRMED' && sendReminder && hours > 0 && remindAt > now) {
+    if (status === 'CONFIRMED' && sendReminder && hours > 0 && remindAt > now && (await hasFeature(tx, tenantId, 'REMINDERS'))) {
       data.push(message('REMINDER', `${appointmentId}:reminder:${startsAt.toISOString()}`, remindAt));
     }
     return tx.notification.createManyAndReturn({ data, skipDuplicates: true, select: { id: true, nextAttemptAt: true } });

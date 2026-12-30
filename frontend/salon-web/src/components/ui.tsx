@@ -24,6 +24,10 @@ export function Page({ title, wide, children }: { title: string; wide?: boolean;
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
 export const linkClass = `rounded-sm font-medium text-slate-900 underline underline-offset-4 ${FOCUS}`;
 
+/** For links in the menu of a section. */
+export const navLinkClass =
+  'flex min-h-11 shrink-0 items-center border-b-2 border-transparent px-1.5 text-slate-700 sm:px-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-900 aria-[current=page]:border-slate-900 aria-[current=page]:font-semibold aria-[current=page]:text-slate-900';
+
 const PRIMARY = 'bg-slate-900 text-white hover:bg-slate-700 disabled:bg-slate-500';
 const SECONDARY = 'border border-slate-500 bg-white text-slate-900 hover:bg-slate-100 disabled:text-slate-500';
 const buttonClass = (secondary?: boolean) =>
@@ -89,6 +93,49 @@ export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Asks for a line of text, such as a reason, before doing something. */
+export function PromptButton({ label, name, field, hint, confirmLabel, maxLength = 500, onConfirm, disabled }: {
+  label: string;
+  /** For screen readers, when several buttons share a label. It should start with the label. */
+  name?: string;
+  field: string;
+  hint?: string;
+  confirmLabel: string;
+  maxLength?: number;
+  onConfirm: (text: string) => void;
+  disabled?: boolean;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  if (text === null) {
+    return (
+      <Button secondary aria-label={name} disabled={disabled} onClick={() => setText('')}>
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <form
+      aria-label={name ?? label}
+      className="w-full space-y-3 rounded-md border border-slate-500 p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setText(null);
+        onConfirm(text.trim());
+      }}
+    >
+      <Field autoFocus label={field} hint={hint} maxLength={maxLength} value={text} onChange={(event) => setText(event.target.value)} />
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={!text.trim()}>
+          {confirmLabel}
+        </Button>
+        <Button secondary onClick={() => setText(null)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 

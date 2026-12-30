@@ -5,6 +5,9 @@ import { PageDto, PageQuery } from '../common/api/pagination.js';
 import { ApiEnvelope } from '../common/api/response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+/** Actions by Super Admins start with this. */
+export const PLATFORM_ACTION = 'platform.';
+
 export class AuditEntryDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ example: 'service.updated' }) action!: string;
@@ -41,7 +44,8 @@ export class AuditController {
     const items = rows.map(({ id, action, actor, targetType, targetId, createdAt }) => ({
       id,
       action,
-      actorName: actor?.fullName ?? null,
+      // A salon does not need to know which person at the platform acted.
+      actorName: action.startsWith(PLATFORM_ACTION) ? 'Platform support' : (actor?.fullName ?? null),
       targetType,
       targetId,
       createdAt: createdAt.toISOString(),

@@ -6,6 +6,7 @@ import { ApiException } from '../common/exceptions/api.exception.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { slugFor } from '../salon/slug.js';
+import { defaultPlan } from '../subscriptions/entitlements.js';
 import { lockTenant } from './lock-tenant.js';
 import type { CreateTenantDto, TenantDto, UpdateTenantDto } from './tenant.dto.js';
 
@@ -38,6 +39,7 @@ export class TenantsService {
         data: {
           ...dto,
           salon: { create: { slug } },
+          subscription: { create: { planId: (await defaultPlan(tx)).id } },
           memberships: { create: { userId: auth.userId, roles: { create: { role: 'SALON_OWNER' } } } },
         },
         select: SELECT,

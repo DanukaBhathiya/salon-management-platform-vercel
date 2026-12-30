@@ -34,7 +34,7 @@ link between two tenants, even if a service forgets to check.
 A tenant that does not exist and one you do not belong to give the same answer. A record in another
 tenant gives `404`.
 
-**Adding an endpoint:** give it `@Public()`, `@PublicOrSignedIn()`, `@SignedIn()` or `@RequirePermission(...)`. A route with
+**Adding an endpoint:** give it `@Public()`, `@PublicOrSignedIn()`, `@SignedIn()`, `@SuperAdmin()` or `@RequirePermission(...)`. A route with
 none of them is refused. The isolation tests read the OpenAPI document, so they check new routes
 automatically, but add a test for access by record ID.
 
@@ -59,11 +59,24 @@ restrict the API itself, which connects as the table owner.
 | `schedule:read-own` | Yes | Yes | Yes |
 | `appointment:read`, `appointment:progress` | Yes | Yes | Own appointments |
 | `appointment:manage` | Yes | Yes | No |
+| `customer:read`, `customer:manage`, `report:read` | Yes | Yes | No |
+| `audit:read`, `subscription:manage` | Yes | No | No |
 
 - The matrix is defined in `backend/salon-api/src/access/permissions.ts` and tested.
 - A business always keeps at least one owner.
-- `SUPER_ADMIN` gives no access to tenant endpoints. Its own audited endpoints come in Phase 5.
+- `SUPER_ADMIN` gives no access to tenant endpoints. See below.
 - Any user can be a booking customer, so `CUSTOMER` is not a stored role.
+
+### Super Admins
+
+- The role is given and taken away with `npm run admin -- grant|revoke <email>`, which needs database access.
+  No endpoint can do it. The account needs a confirmed email address.
+- The role is read from the database on every request, so taking it away works at once.
+- The console shows a business's name, owners, plan, invoices and totals. It never shows its customers or appointments.
+- Every change is in the audit log, with a reason where it affects one business. The business sees the change in
+  its own log as made by "Platform support", without the reason.
+- Plan limits are checked by the API. See [ADR 5](ADR/0005-plans-and-subscriptions.md).
+- Payments are recorded by hand with a bank reference. No card data is accepted or stored.
 
 ### Branch limits
 
@@ -132,6 +145,6 @@ The storage secret key stays on the server. Published images can be opened by an
 ## Known gaps
 
 - Guests are not asked to prove that a phone number is theirs, so false bookings are limited only by rate limits.
-- No multi-factor sign-in, and no check against leaked passwords.
+- No multi-factor sign-in, **including for Super Admins**, and no check against leaked passwords.
 - Expired sessions and tokens are not deleted yet.
 - CI checks dependencies for vulnerabilities, but does not scan the container image.

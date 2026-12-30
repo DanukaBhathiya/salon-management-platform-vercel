@@ -28,6 +28,7 @@ export const ROLE_PERMISSIONS = {
     'customer:manage',
     'report:read',
     'audit:read',
+    'subscription:manage',
   ],
   SALON_MANAGER: [
     'tenant:read',

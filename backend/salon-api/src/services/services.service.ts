@@ -6,6 +6,7 @@ import type { PageQuery } from '../common/api/pagination.js';
 import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertRoomFor } from '../subscriptions/entitlements.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
 import type { SaveServiceDto, ServiceDto, ServicePageDto } from './service.dto.js';
 
@@ -67,6 +68,7 @@ export class ServicesService {
   create(tenant: TenantContext, actorUserId: string, { branchIds, ...data }: SaveServiceDto): Promise<ServiceDto> {
     const { tenantId } = tenant;
     return this.save(tenant, actorUserId, 'service.created', data.categoryId, branchIds, async (tx) => {
+      if (data.status === 'ACTIVE') await assertRoomFor(tx, tenantId, 'service');
       const service = await tx.service.create({ data: { ...data, tenantId } });
       return service.id;
     });
@@ -80,6 +82,7 @@ export class ServicesService {
   ): Promise<ServiceDto> {
     return this.save(tenant, actorUserId, 'service.updated', data.categoryId, branchIds, async (tx) => {
       await this.assertEditable(tx, tenant, id);
+      if (data.status === 'ACTIVE') await assertRoomFor(tx, tenant.tenantId, 'service', id);
       await tx.service.update({ where: { id }, data });
       return id;
     });

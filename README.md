@@ -3,10 +3,10 @@
 Multi-tenant salon management and online booking SaaS. The product brief is
 [salon-management-platform-vercel-ai-agent-brief.md](salon-management-platform-vercel-ai-agent-brief.md).
 
-**Status:** Phase 4 (business management). Customers can find a published salon, book with or without an
+**Status:** Phase 5 (plans and administration). Customers can find a published salon, book with or without an
 account, and cancel or move the booking. They get emails about it, and a reminder. Salons work with
-appointments, customers, staff, services, branches, reports and an activity log. Text messages, payments
-and reviews are not built.
+appointments, customers, staff, services, branches, reports and an activity log. Plans limit what a salon can
+add, and Super Admins manage salons, plans and payments. Text messages, online payments and reviews are not built.
 
 | Part | Location | Stack |
 |---|---|---|
@@ -40,6 +40,9 @@ cd frontend/salon-web && npm ci && npm run dev # web app on http://localhost:517
 - Health: `GET /api/v1/health` (process) and `GET /api/v1/health/ready` (PostgreSQL and Redis)
 - Outgoing email is caught locally: http://localhost:8026
 - API documentation: http://localhost:3000/api/docs when `SWAGGER_ENABLED=true`
+
+To open the Super Admin console at `/admin`, register, confirm the email address, then run
+`npm run admin -- grant you@example.com` in `backend/salon-api` after `npm run build`.
 
 ## Run the production containers locally
 

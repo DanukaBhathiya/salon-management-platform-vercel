@@ -15,6 +15,7 @@
     "start:worker": "node dist/worker.js",
     "queue:ping": "node dist/queue/ping.js",
     "storage:setup": "node dist/storage/setup.js",
+    "admin": "node dist/admin/super-admin.js",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "typecheck": "tsc --noEmit",
