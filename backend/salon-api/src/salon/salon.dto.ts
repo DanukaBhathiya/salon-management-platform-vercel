@@ -2,9 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsEmail, IsPhoneNumber, IsString, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { OpeningPeriodDto } from '../branches/branch.dto.js';
 import { Trim, TrimToNull } from '../common/validation/text.js';
+import { ImageDto } from '../media/media.dto.js';
 import { SLUG_PATTERN } from './slug.js';
 
-export const ONBOARDING_STEPS = ['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE'] as const;
+export const ONBOARDING_STEPS = ['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE', 'STAFF'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 export class UpdateSalonDto {
@@ -66,6 +67,8 @@ export class SalonProfileDto {
   @ApiProperty({ nullable: true, type: String }) phone!: string | null;
   @ApiProperty({ nullable: true, type: String }) email!: string | null;
   @ApiProperty({ type: [String] }) categories!: string[];
+  @ApiProperty({ nullable: true, type: ImageDto }) logo!: ImageDto | null;
+  @ApiProperty({ type: [ImageDto] }) gallery!: ImageDto[];
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) publishedAt!: string | null;
   @ApiProperty({ type: [OnboardingStepDto], description: 'All must be done before publishing' })
   onboarding!: OnboardingStepDto[];
@@ -90,6 +93,15 @@ class PublicServiceDto {
   @ApiProperty({ type: [String], format: 'uuid' }) branchIds!: string[];
 }
 
+class PublicStaffDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true, type: String }) jobTitle!: string | null;
+  @ApiProperty({ nullable: true, type: String }) photoUrl!: string | null;
+  @ApiProperty({ type: [String], format: 'uuid' }) branchIds!: string[];
+  @ApiProperty({ type: [String], format: 'uuid' }) serviceIds!: string[];
+}
+
 /** Everything the public may see. Internal fields must never be added here. */
 export class PublicSalonDto {
   @ApiProperty() name!: string;
@@ -102,4 +114,7 @@ export class PublicSalonDto {
   @ApiProperty() currency!: string;
   @ApiProperty({ type: [PublicBranchDto] }) branches!: PublicBranchDto[];
   @ApiProperty({ type: [PublicServiceDto] }) services!: PublicServiceDto[];
+  @ApiProperty({ type: [PublicStaffDto] }) staff!: PublicStaffDto[];
+  @ApiProperty({ nullable: true, type: String }) logoUrl!: string | null;
+  @ApiProperty({ type: [String] }) galleryUrls!: string[];
 }

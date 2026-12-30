@@ -1,14 +1,22 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentAuth, CurrentTenant, RequirePermission, SignedIn, type TenantContext } from '../access/access.decorators.js';
 import { ApiEnvelope } from '../common/api/response.js';
+import { RateLimit } from '../common/rate-limit/rate-limit.guard.js';
+import { ImageDto, StartSalonUploadDto, UploadDto } from '../media/media.dto.js';
+import { type FileOwner, MediaService } from '../media/media.service.js';
 import { PublicSalonDto, SalonCategoryDto, SalonProfileDto, UpdateSalonDto } from './salon.dto.js';
 import { SalonService } from './salon.service.js';
+
+const SALON_IMAGE: FileOwner = { purposes: ['SALON_LOGO', 'SALON_GALLERY'] };
 
 @ApiTags('salon')
 @Controller()
 export class SalonController {
-  constructor(private readonly salon: SalonService) {}
+  constructor(
+    private readonly salon: SalonService,
+    private readonly media: MediaService,
+  ) {}
 
   @Get('salon-categories')
   @SignedIn()
@@ -57,5 +65,37 @@ export class SalonController {
   @ApiEnvelope(SalonProfileDto)
   unpublish(@CurrentTenant() tenant: TenantContext, @CurrentAuth() auth: AuthContext): Promise<SalonProfileDto> {
     return this.salon.setPublished(tenant, auth.userId, false);
+  }
+
+  /** A new logo replaces the current one once "complete" succeeds. */
+  @Post('salon/images')
+  @RequirePermission('salon:update')
+  @RateLimit({ by: 'user', limit: 120, windowSeconds: 3600 })
+  @ApiEnvelope(UploadDto, HttpStatus.CREATED)
+  startImage(@CurrentTenant() tenant: TenantContext, @Body() { kind, ...dto }: StartSalonUploadDto): Promise<UploadDto> {
+    return this.media.start(tenant, kind === 'LOGO' ? 'SALON_LOGO' : 'SALON_GALLERY', dto);
+  }
+
+  @Post('salon/images/:id/complete')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('salon:update')
+  @ApiEnvelope(ImageDto)
+  completeImage(
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ImageDto> {
+    return this.media.complete(tenant, auth.userId, id, SALON_IMAGE);
+  }
+
+  @Delete('salon/images/:id')
+  @RequirePermission('salon:update')
+  @ApiEnvelope()
+  removeImage(
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.media.remove(tenant, auth.userId, id, SALON_IMAGE);
   }
 }

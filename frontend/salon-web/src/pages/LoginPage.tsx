@@ -8,7 +8,8 @@ import { login } from '../lib/api';
 export function LoginPage() {
   const session = useSession();
   const setSession = useSetSession();
-  const from = (useLocation().state as { from?: string } | null)?.from ?? '/account';
+  const state = useLocation().state as { from?: string } | null;
+  const from = state?.from ?? '/account';
 
   if (session.data) return <Navigate to={from} replace />;
   return (
@@ -30,7 +31,7 @@ export function LoginPage() {
       </p>
       <p>
         New here?{' '}
-        <Link to="/register" className={linkClass}>
+        <Link to="/register" state={state} className={linkClass}>
           Create an account
         </Link>
       </p>

@@ -1,14 +1,18 @@
 import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { useSession } from '../auth/session';
+import type { TenantRole } from '../lib/api';
 import { ButtonLink, linkClass, Page } from '../components/ui';
 
-const LINKS = [
+const LINKS: [path: string, label: string, roles?: TenantRole[]][] = [
   ['', 'Overview'],
   ['profile', 'Profile'],
   ['branches', 'Branches'],
   ['services', 'Services'],
+  ['staff', 'Staff', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['team', 'Access', ['SALON_OWNER']],
+  ['my-schedule', 'My schedule', ['EMPLOYEE']],
   ['preview', 'Preview'],
-] as const;
+];
 
 export function ManageLayout() {
   const { tenantId } = useParams();
@@ -34,7 +38,7 @@ export function ManageLayout() {
             </Link>
           </div>
           <nav aria-label="Business" className="-mx-1.5 mt-2 flex flex-wrap sm:-mx-2">
-            {LINKS.map(([path, label]) => (
+            {LINKS.filter(([, , roles]) => !roles || roles.some((r) => membership.roles.includes(r))).map(([path, label]) => (
               <NavLink
                 key={path}
                 to={path}

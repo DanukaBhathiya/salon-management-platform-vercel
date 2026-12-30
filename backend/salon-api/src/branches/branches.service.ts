@@ -1,8 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TenantContext } from '../access/access.types.js';
+import { visibleBranch } from '../access/branch-scope.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { PageQuery } from '../common/api/pagination.js';
-import { ApiException } from '../common/exceptions/api.exception.js';
+import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
@@ -33,8 +34,8 @@ export class BranchesService {
     private readonly audit: AuditService,
   ) {}
 
-  async list({ tenantId }: TenantContext, { page, pageSize }: PageQuery): Promise<BranchPageDto> {
-    const where = { tenantId, status: { not: 'ARCHIVED' } } as const;
+  async list(tenant: TenantContext, { page, pageSize }: PageQuery): Promise<BranchPageDto> {
+    const where: Prisma.BranchWhereInput = { tenantId: tenant.tenantId, status: { not: 'ARCHIVED' }, ...visibleBranch(tenant) };
     const [rows, total] = await Promise.all([
       this.prisma.branch.findMany({
         where,
@@ -48,9 +49,9 @@ export class BranchesService {
     return { items: rows.map(toBranchDto), page, pageSize, total };
   }
 
-  async get({ tenantId }: TenantContext, id: string): Promise<BranchDto> {
+  async get(tenant: TenantContext, id: string): Promise<BranchDto> {
     const branch = await this.prisma.branch.findFirst({
-      where: { id, tenantId, status: { not: 'ARCHIVED' } },
+      where: { tenantId: tenant.tenantId, status: { not: 'ARCHIVED' }, AND: [{ id }, visibleBranch(tenant)] },
       include: INCLUDE,
     });
     if (!branch) throw notFound();
@@ -94,6 +95,9 @@ export class BranchesService {
       });
       if (count === 0) throw notFound();
       await tx.serviceBranch.deleteMany({ where: { tenantId, branchId: id } });
+      // Working hours at the branch go with the assignment.
+      await tx.employeeBranch.deleteMany({ where: { tenantId, branchId: id } });
+      await tx.membershipBranch.deleteMany({ where: { tenantId, branchId: id } });
       await this.record(tx, 'branch.archived', tenantId, actorUserId, id);
     });
   }
@@ -101,9 +105,7 @@ export class BranchesService {
   private assertValidHours(openingHours: OpeningPeriodDto[]): void {
     const problem = findOpeningHoursProblem(openingHours);
     if (problem) {
-      throw new ApiException(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'Check the highlighted fields.', [
-        { field: 'openingHours', message: problem },
-      ]);
+      throw invalidField('openingHours', problem);
     }
   }
 

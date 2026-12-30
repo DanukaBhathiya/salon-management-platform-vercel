@@ -19,7 +19,9 @@ const profile = (done: boolean, publishedAt: string | null = null) => ({
   email: null,
   categories: ['hair-salon'],
   publishedAt,
-  onboarding: ['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE'].map((step) => ({ step, done })),
+  logo: null,
+  gallery: [],
+  onboarding: ['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE', 'STAFF'].map((step) => ({ step, done })),
 });
 const open = (path: string, api: Record<string, Handler[]>, role: TenantRole = 'SALON_OWNER') =>
   start(`${BASE}${path}`, { refresh: [as(role)], ...api });
@@ -245,10 +247,15 @@ it('previews the salon as customers see it', async () => {
         currency: 'LKR',
         branches: [{ ...branch, openingHours: [{ weekday: 1, opens: '09:00', closes: '18:00' }] }],
         services: [{ id: 's1', name: 'Haircut', description: null, category: 'Hair', durationMinutes: 30, price: '2500.00', branchIds: ['b1'] }],
+        staff: [{ id: 'e1', name: 'Kamal', jobTitle: 'Stylist', photoUrl: null, branchIds: ['b1'], serviceIds: ['s1'] }],
+        logoUrl: 'https://files.test/logo.webp',
+        galleryUrls: ['https://files.test/1.webp'],
       }),
     ],
   });
   expect(await screen.findByText('09:00–18:00')).toBeTruthy();
   expect(screen.getByText(/LKR\s2,500\.00/)).toBeTruthy();
   expect(screen.getAllByText('Closed')).toHaveLength(6);
+  expect(screen.getByText('Kamal')).toBeTruthy();
+  expect(screen.getByAltText('Gallery image 1')).toBeTruthy();
 });

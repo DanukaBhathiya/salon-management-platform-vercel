@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
 import { ApiEnv, validateEnv, WorkerEnv } from './env.js';
 
-const base = { DATABASE_URL: 'postgresql://u:p@localhost/db', REDIS_URL: 'redis://localhost' };
+const base = { DATABASE_URL: 'postgresql://u:p@localhost/db', REDIS_URL: 'redis://localhost', STORAGE_URL: 'http://localhost/storage/v1', STORAGE_SECRET_KEY: 'key' };
 const api = { ...base, JWT_ACCESS_SECRET: 'x'.repeat(32) };
 
 describe('validateEnv', () => {

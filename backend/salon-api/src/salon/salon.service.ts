@@ -4,15 +4,22 @@ import { AuditService } from '../audit/audit.service.js';
 import { toBranchDto } from '../branches/branches.service.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
 import type { OnboardingStepDto, PublicSalonDto, SalonCategoryDto, SalonProfileDto, UpdateSalonDto } from './salon.dto.js';
+
+const SALON_IMAGES = {
+  where: { status: 'READY', purpose: { in: ['SALON_LOGO', 'SALON_GALLERY'] } },
+  orderBy: { createdAt: 'asc' },
+} satisfies Prisma.Tenant$filesArgs;
 
 @Injectable()
 export class SalonService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly media: MediaService,
   ) {}
 
   categories(): Promise<SalonCategoryDto[]> {
@@ -67,7 +74,7 @@ export class SalonService {
 
   /** What customers would see, whether or not the profile is published yet. */
   async preview({ tenantId }: TenantContext): Promise<PublicSalonDto> {
-    const { salon, branches, services, ...tenant } = await this.prisma.tenant.findUniqueOrThrow({
+    const { salon, branches, services, employees, files, ...tenant } = await this.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: {
         name: true,
@@ -87,9 +94,20 @@ export class SalonService {
           },
           orderBy: { name: 'asc' },
         },
+        employees: {
+          where: { status: 'ACTIVE', isPublic: true, branches: { some: { branch: { status: 'ACTIVE' } } } },
+          include: {
+            branches: { where: { branch: { status: 'ACTIVE' } }, select: { branchId: true } },
+            services: { where: { service: { status: 'ACTIVE', isPublic: true } }, select: { serviceId: true } },
+            files: { where: { status: 'READY' } },
+          },
+          orderBy: { fullName: 'asc' },
+        },
+        files: SALON_IMAGES,
       },
     });
     if (!salon) throw new Error(`Tenant ${tenantId} has no salon`);
+    const logo = files.find((f) => f.purpose === 'SALON_LOGO');
     return {
       ...tenant,
       slug: salon.slug,
@@ -110,13 +128,23 @@ export class SalonService {
         price: s.price.toFixed(2),
         branchIds: s.branches.map((b) => b.branchId),
       })),
+      staff: employees.map((e) => ({
+        id: e.id,
+        name: e.fullName,
+        jobTitle: e.jobTitle,
+        photoUrl: e.files[0] ? this.media.urlOf(e.files[0]) : null,
+        branchIds: e.branches.map((b) => b.branchId),
+        serviceIds: e.services.map((s) => s.serviceId),
+      })),
+      logoUrl: logo ? this.media.urlOf(logo) : null,
+      galleryUrls: files.filter((f) => f.purpose === 'SALON_GALLERY').map((f) => this.media.urlOf(f)),
     };
   }
 
   private async load(db: Prisma.TransactionClient, tenantId: string): Promise<SalonProfileDto> {
     const salon = await db.salon.findUniqueOrThrow({
       where: { tenantId },
-      include: { tenant: { select: { name: true } }, categories: true },
+      include: { tenant: { select: { name: true, files: SALON_IMAGES } }, categories: true },
     });
     const openBranch = { status: 'ACTIVE', openingHours: { some: {} } } as const;
     const branch = await db.branch.findFirst({ where: { tenantId, ...openBranch }, select: { id: true } });
@@ -124,11 +152,23 @@ export class SalonService {
       where: { tenantId, status: 'ACTIVE', isPublic: true, branches: { some: { branch: openBranch } } },
       select: { id: true },
     });
+    const staff = await db.employee.findFirst({
+      where: {
+        tenantId,
+        status: 'ACTIVE',
+        branches: { some: { branch: openBranch, workingHours: { some: {} } } },
+        services: { some: { service: { status: 'ACTIVE', isPublic: true, branches: { some: { branch: openBranch } } } } },
+      },
+      select: { id: true },
+    });
+    const toImage = (file: { id: string; objectKey: string }) => ({ id: file.id, url: this.media.urlOf(file) });
+    const logo = salon.tenant.files.find((f) => f.purpose === 'SALON_LOGO');
     const onboarding: OnboardingStepDto[] = [
       { step: 'PROFILE', done: Boolean(salon.description && salon.phone) },
       { step: 'CATEGORY', done: salon.categories.length > 0 },
       { step: 'BRANCH', done: branch !== null },
       { step: 'SERVICE', done: service !== null },
+      { step: 'STAFF', done: staff !== null },
     ];
     return {
       name: salon.tenant.name,
@@ -137,6 +177,8 @@ export class SalonService {
       phone: salon.phone,
       email: salon.email,
       categories: salon.categories.map((c) => c.categoryCode),
+      logo: logo ? toImage(logo) : null,
+      gallery: salon.tenant.files.filter((f) => f.purpose === 'SALON_GALLERY').map(toImage),
       publishedAt: salon.publishedAt?.toISOString() ?? null,
       onboarding,
     };

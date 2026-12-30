@@ -5,6 +5,7 @@ import { useSession } from '../auth/session';
 import { Button, Checkbox, Field, FieldGroup, FormError, Page, Select, TextArea } from '../components/ui';
 import { useApiForm } from '../components/useApiForm';
 import { canManage, fetchSalonCategories, type SalonProfile, type Tenant } from './api';
+import { SalonImages } from './SalonImages';
 import { QueryState } from './QueryState';
 import { useBusiness, useBusinessMutation, useBusinessQuery } from './useBusiness';
 
@@ -35,6 +36,9 @@ export function ProfilePage() {
 
   return (
     <Page wide title="Profile">
+      <QueryState query={profile}>
+        {(data) => <SalonImages profile={data} />}
+      </QueryState>
       <QueryState query={profile}>
         {(data) => <QueryState query={categories}>{(list) => <ProfileForm profile={data} categories={list} />}</QueryState>}
       </QueryState>

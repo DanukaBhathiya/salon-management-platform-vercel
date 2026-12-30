@@ -59,6 +59,8 @@ export async function startTestApp(redisIndex: number) {
     SMTP_URL: services.smtp,
     MAIL_FROM: 'test@salon.test',
     TRUST_PROXY_HOPS: '1',
+    STORAGE_URL: services.storage.url,
+    STORAGE_SECRET_KEY: services.storage.key,
   });
 
   // Imported here because configuration is read when the modules load.
@@ -102,11 +104,17 @@ export async function startTestApp(redisIndex: number) {
     return { owner, tenantId: dataOf<{ id: string }>(response).id };
   };
 
-  /** There is no invitation endpoint until Phase 2, so members are added directly. */
-  const addMember = async (tenantId: string, roles: TenantRole[], user?: TestUser) => {
+  /** Skips the invitation, which has its own tests. Limited to some branches when they are given. */
+  const addMember = async (tenantId: string, roles: TenantRole[], user?: TestUser, branchIds?: string[]) => {
     const member = user ?? (await register());
     const membership = await prisma.tenantMembership.create({
-      data: { tenantId, userId: member.id, roles: { create: roles.map((role) => ({ role })) } },
+      data: {
+        tenantId,
+        userId: member.id,
+        roles: { create: roles.map((role) => ({ role })) },
+        allBranches: !branchIds,
+        branches: { create: branchIds?.map((branchId) => ({ branch: { connect: { tenantId_id: { tenantId, id: branchId } } } })) },
+      },
     });
     return { ...member, membershipId: membership.id };
   };

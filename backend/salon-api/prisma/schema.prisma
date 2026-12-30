@@ -142,6 +142,9 @@ model Tenant {
   branches          Branch[]
   services          Service[]
   serviceCategories ServiceCategory[]
+  employees         Employee[]
+  invitations       Invitation[]
+  files             FileObject[]
 
   @@map("tenants")
 }
@@ -158,6 +161,12 @@ model TenantMembership {
   user   User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   roles  MembershipRole[]
 
+  /// False limits a manager to the branches below. Owners are never limited.
+  allBranches Boolean            @default(true) @map("all_branches")
+  branches    MembershipBranch[]
+  employee    Employee?
+
+  @@unique([tenantId, id])
   @@unique([tenantId, userId])
   @@index([userId])
   @@map("tenant_memberships")
@@ -261,6 +270,8 @@ model Branch {
   tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   openingHours BranchOpeningHours[]
   services     ServiceBranch[]
+  employees    EmployeeBranch[]
+  members      MembershipBranch[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -314,9 +325,10 @@ model Service {
   createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  category ServiceCategory? @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
-  branches ServiceBranch[]
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  category  ServiceCategory?  @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
+  branches  ServiceBranch[]
+  employees EmployeeService[]
 
   @@unique([tenantId, id])
   @@index([tenantId, categoryId])
@@ -335,4 +347,186 @@ model ServiceBranch {
   @@id([serviceId, branchId])
   @@index([tenantId, branchId])
   @@map("service_branches")
+}
+
+/// The branches a limited manager may work with.
+model MembershipBranch {
+  tenantId     String @map("tenant_id") @db.Uuid
+  membershipId String @map("membership_id") @db.Uuid
+  branchId     String @map("branch_id") @db.Uuid
+
+  membership TenantMembership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  branch     Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([membershipId, branchId])
+  @@index([tenantId, branchId])
+  @@map("membership_branches")
+}
+
+/// Someone who performs services. A login is optional.
+model Employee {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  membershipId String?      @unique @map("membership_id") @db.Uuid
+  fullName     String       @map("full_name")
+  jobTitle     String?      @map("job_title")
+  /// Internal; never shown publicly.
+  phone        String?
+  status       RecordStatus @default(ACTIVE)
+  isPublic     Boolean      @default(true) @map("is_public")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  membership  TenantMembership? @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Restrict)
+  branches    EmployeeBranch[]
+  services    EmployeeService[]
+  leaves      EmployeeLeave[]
+  invitations Invitation[]
+  files       FileObject[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, membershipId])
+  @@map("employees")
+}
+
+model EmployeeBranch {
+  tenantId   String @map("tenant_id") @db.Uuid
+  employeeId String @map("employee_id") @db.Uuid
+  branchId   String @map("branch_id") @db.Uuid
+
+  employee     Employee               @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Cascade)
+  branch       Branch                 @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  workingHours EmployeeWorkingHours[]
+
+  @@id([employeeId, branchId])
+  @@unique([tenantId, employeeId, branchId])
+  @@index([tenantId, branchId])
+  @@map("employee_branches")
+}
+
+model EmployeeService {
+  tenantId   String @map("tenant_id") @db.Uuid
+  employeeId String @map("employee_id") @db.Uuid
+  serviceId  String @map("service_id") @db.Uuid
+
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Cascade)
+  service  Service  @relation(fields: [tenantId, serviceId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([employeeId, serviceId])
+  @@index([tenantId, serviceId])
+  @@map("employee_services")
+}
+
+/// Weekly hours at one branch. Leaving the branch removes them. Times are stored
+/// like opening hours: minutes after midnight in the tenant's time zone.
+model EmployeeWorkingHours {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String @map("tenant_id") @db.Uuid
+  employeeId String @map("employee_id") @db.Uuid
+  branchId   String @map("branch_id") @db.Uuid
+  /// ISO weekday: 1 is Monday, 7 is Sunday.
+  weekday    Int    @db.SmallInt
+  startsAt   Int    @map("starts_at") @db.SmallInt
+  endsAt     Int    @map("ends_at") @db.SmallInt
+
+  employeeBranch EmployeeBranch  @relation(fields: [tenantId, employeeId, branchId], references: [tenantId, employeeId, branchId], onDelete: Cascade)
+  breaks         EmployeeBreak[]
+
+  @@unique([tenantId, id])
+  @@unique([employeeId, weekday, startsAt])
+  @@index([tenantId, employeeId, branchId])
+  @@map("employee_working_hours")
+}
+
+model EmployeeBreak {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String @map("tenant_id") @db.Uuid
+  workingHoursId String @map("working_hours_id") @db.Uuid
+  startsAt       Int    @map("starts_at") @db.SmallInt
+  endsAt         Int    @map("ends_at") @db.SmallInt
+
+  workingHours EmployeeWorkingHours @relation(fields: [tenantId, workingHoursId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, workingHoursId])
+  @@map("employee_breaks")
+}
+
+/// Leave or any other time a person is unavailable.
+model EmployeeLeave {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  startsAt   DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt     DateTime @map("ends_at") @db.Timestamptz(3)
+  /// May be sensitive: only for people who manage staff, and the person themselves.
+  reason     String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, employeeId, endsAt])
+  @@map("employee_leaves")
+}
+
+/// Offers an email address a role in a tenant.
+model Invitation {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  email       String
+  role        TenantRole
+  allBranches Boolean    @map("all_branches")
+  /// Checked against the tenant's branches when created and again when accepted.
+  branchIds   String[]   @map("branch_ids") @db.Uuid
+  /// The staff profile that the login will belong to.
+  employeeId  String?    @map("employee_id") @db.Uuid
+  /// Set by the worker when it sends the email.
+  tokenHash   String?    @unique @map("token_hash")
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?  @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime?  @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee Employee? @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, email])
+  @@index([tenantId, employeeId])
+  @@map("invitations")
+}
+
+enum FilePurpose {
+  SALON_LOGO
+  SALON_GALLERY
+  EMPLOYEE_PHOTO
+}
+
+/// PENDING: upload allowed. READY: checked and public. DELETED: waiting for cleanup.
+enum FileStatus {
+  PENDING
+  READY
+  DELETED
+}
+
+/// The bytes are in object storage, at a key made from the tenant and file IDs.
+model FileObject {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  purpose       FilePurpose
+  employeeId    String?     @map("employee_id") @db.Uuid
+  objectKey     String      @unique @map("object_key")
+  contentType   String      @map("content_type")
+  sizeBytes     Int         @map("size_bytes")
+  status        FileStatus  @default(PENDING)
+  /// True once the original private upload can no longer exist.
+  uploadCleared Boolean     @default(false) @map("upload_cleared")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  employee Employee? @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, purpose, status])
+  @@index([tenantId, employeeId])
+  @@index([createdAt])
+  @@map("file_objects")
 }

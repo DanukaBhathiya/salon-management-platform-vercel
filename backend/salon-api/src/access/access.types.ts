@@ -11,6 +11,8 @@ export interface TenantContext {
   tenantId: string;
   membershipId: string;
   roles: TenantRole[];
+  /** The branches this person may work with, or null for all of them. */
+  branchIds: string[] | null;
 }
 
 declare module 'express-serve-static-core' {

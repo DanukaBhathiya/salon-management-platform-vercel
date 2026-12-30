@@ -16,3 +16,7 @@ export class ApiException extends HttpException {
     super(message, status);
   }
 }
+
+/** For checks that need the database, reported like any other invalid field. */
+export const invalidField = (field: string, message: string): ApiException =>
+  new ApiException(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'Check the highlighted fields.', [{ field, message }]);
