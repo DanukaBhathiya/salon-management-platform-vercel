@@ -72,7 +72,15 @@ export class AccessGuard implements CanActivate {
     const membership = isUUID(tenantId)
       ? await this.prisma.tenantMembership.findUnique({
           where: { tenantId_userId: { tenantId, userId: auth.userId }, status: 'ACTIVE' },
-          select: { id: true, tenantId: true, roles: { select: { role: true } }, tenant: { select: { status: true } } },
+          select: {
+            id: true,
+            tenantId: true,
+            allBranches: true,
+            roles: { select: { role: true } },
+            branches: { select: { branchId: true } },
+            tenant: { select: { status: true } },
+            employee: { select: { status: true, branches: { select: { branchId: true } } } },
+          },
         })
       : null;
     // Same answer for "does not exist" and "not yours", so tenant IDs cannot be probed.
@@ -82,6 +90,20 @@ export class AccessGuard implements CanActivate {
     if (membership.tenant.status !== 'ACTIVE') {
       throw new ApiException(HttpStatus.FORBIDDEN, 'TENANT_SUSPENDED', 'This business account is not active.');
     }
-    return { tenantId: membership.tenantId, membershipId: membership.id, roles: membership.roles.map((r) => r.role) };
+    const roles = membership.roles.map((r) => r.role);
+    const { employee } = membership;
+    let branchIds: string[] | null = null;
+    if (!roles.includes('SALON_OWNER')) {
+      if (roles.includes('SALON_MANAGER')) {
+        if (!membership.allBranches) branchIds = membership.branches.map((b) => b.branchId);
+      } else {
+        // Deactivating a staff profile also stops a login that depends on it.
+        if (employee && employee.status !== 'ACTIVE') {
+          throw new ApiException(HttpStatus.FORBIDDEN, 'STAFF_INACTIVE', 'Your staff profile is not active.');
+        }
+        branchIds = employee?.branches.map((b) => b.branchId) ?? [];
+      }
+    }
+    return { tenantId: membership.tenantId, membershipId: membership.id, roles, branchIds };
   }
 }

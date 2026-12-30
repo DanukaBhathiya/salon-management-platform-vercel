@@ -101,6 +101,12 @@ export async function authorized<T>(path: string, method: Method, body?: unknown
   }
 }
 
+/** Sends a file to a signed storage address. Carries no credentials: the address is the permission. */
+export async function sendFile(url: string, file: File): Promise<void> {
+  const response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file }).catch(() => null);
+  if (!response?.ok) throw new ApiError(response?.status ?? 0, 'UPLOAD_FAILED', 'The image could not be uploaded. Please try again.');
+}
+
 export const login = async (input: { email: string; password: string }) =>
   signedIn(await send<AuthResult>('/auth/login', 'POST', input));
 export const register = async (input: { fullName: string; email: string; password: string }) =>
@@ -113,4 +119,6 @@ export const verifyEmail = (token: string) => send<null>('/auth/verify', 'POST',
 export const forgotPassword = (input: { email: string }) => send<null>('/auth/forgot-password', 'POST', input);
 export const resetPassword = (input: { token: string; password: string }) =>
   send<null>('/auth/reset-password', 'POST', input);
+export const previewInvitation = (token: string) =>
+  send<{ businessName: string; email: string; role: TenantRole }>('/invitations/preview', 'POST', { token });
 export const resendVerification = () => authorized<null>('/auth/resend-verification', 'POST');

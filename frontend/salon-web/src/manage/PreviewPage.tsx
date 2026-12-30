@@ -1,4 +1,5 @@
 import { Page } from '../components/ui';
+import { Avatar } from './Avatar';
 import { formatDay, formatDuration, formatMoney, WEEKDAYS } from './format';
 import { QueryState } from './QueryState';
 import { useBusiness, useBusinessQuery } from './useBusiness';
@@ -14,11 +15,21 @@ export function PreviewPage() {
         {(salon) => (
           <article aria-label={salon.name} className="space-y-6 rounded-lg border border-slate-300 bg-white p-5">
             <header>
+              {salon.logoUrl && <img src={salon.logoUrl} alt="" className="mb-3 size-20 rounded-md object-contain" />}
               <h2 className="text-xl font-semibold break-words text-slate-900">{salon.name}</h2>
               <p>{salon.categories.join(', ')}</p>
               <p className="mt-3 break-words whitespace-pre-line">{salon.description ?? 'No description yet.'}</p>
               <p className="mt-3">{[salon.phone, salon.email].filter(Boolean).join(' · ')}</p>
             </header>
+            {salon.galleryUrls.length > 0 && (
+              <ul aria-label="Gallery" className="grid grid-cols-3 gap-2">
+                {salon.galleryUrls.map((url, index) => (
+                  <li key={url}>
+                    <img src={url} alt={`Gallery image ${index + 1}`} loading="lazy" className="aspect-square w-full rounded-md object-cover" />
+                  </li>
+                ))}
+              </ul>
+            )}
             <section aria-labelledby="preview-services">
               <h3 id="preview-services" className="font-semibold text-slate-900">
                 Services
@@ -39,6 +50,24 @@ export function PreviewPage() {
                 ))}
               </ul>
             </section>
+            {salon.staff.length > 0 && (
+              <section aria-labelledby="preview-staff">
+                <h3 id="preview-staff" className="font-semibold text-slate-900">
+                  Staff
+                </h3>
+                <ul className="mt-2 space-y-3">
+                  {salon.staff.map((person) => (
+                    <li key={person.id} className="flex items-center gap-3">
+                      <Avatar name={person.name} url={person.photoUrl} />
+                      <div className="min-w-0">
+                        <p className="break-words text-slate-900">{person.name}</p>
+                        {person.jobTitle && <p className="text-sm break-words">{person.jobTitle}</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <section aria-labelledby="preview-branches" className="space-y-4">
               <h3 id="preview-branches" className="font-semibold text-slate-900">
                 Branches

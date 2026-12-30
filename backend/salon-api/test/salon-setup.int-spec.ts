@@ -195,8 +195,18 @@ describe('salon setup', () => {
     const complete = async () => {
       const branch = await a.branch();
       const service = await a.service({ branchIds: [branch.id] });
+      const employee = dataOf<{ id: string }>(
+        await a.api
+          .post('/employees')
+          .send({ fullName: 'Nimali', phone: '0779999999', branchIds: [branch.id], serviceIds: [service.id] })
+          .expect(201),
+      );
+      await a.api
+        .put(`/employees/${employee.id}/schedule`)
+        .send({ workingHours: [{ branchId: branch.id, weekday: 1, starts: '09:00', ends: '17:00', breaks: [] }] })
+        .expect(200);
       await a.api.put('/salon/profile').send({ ...PROFILE, slug: `glow-${randomUUID()}` }).expect(200);
-      return { branch, service };
+      return { branch, service, employee };
     };
 
     it('gives salons with the same name different addresses', async () => {
@@ -219,7 +229,7 @@ describe('salon setup', () => {
 
     it('can be published only when every setup step is done', async () => {
       const pending = async () => (await a.profile()).onboarding.filter((s) => !s.done).map((s) => s.step);
-      expect(await pending()).toEqual(['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE']);
+      expect(await pending()).toEqual(['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE', 'STAFF']);
       expect(errorOf(await a.api.post('/salon/publish').expect(409)).code).toBe('ONBOARDING_INCOMPLETE');
 
       const closed = await a.branch({ openingHours: [] });
@@ -238,7 +248,10 @@ describe('salon setup', () => {
     });
 
     it('previews only what customers may see', async () => {
-      const { branch, service } = await complete();
+      const { branch, service, employee } = await complete();
+      const hiddenStaff = { branchIds: [branch.id], serviceIds: [] };
+      await a.api.post('/employees').send({ fullName: 'Private person', isPublic: false, ...hiddenStaff }).expect(201);
+      await a.api.post('/employees').send({ fullName: 'Away person', status: 'INACTIVE', ...hiddenStaff }).expect(201);
       const hidden = await a.branch({ name: 'Closed branch', status: 'INACTIVE' });
       await a.service({ name: 'Private', isPublic: false, branchIds: [branch.id] });
       await a.service({ name: 'Inactive', status: 'INACTIVE', branchIds: [branch.id] });
@@ -259,7 +272,10 @@ describe('salon setup', () => {
           branchIds: [branch.id],
         },
       ]);
-      expect(JSON.stringify(preview)).not.toMatch(new RegExp(`tenantId|status|buffer|createdAt|${a.tenantId}|${a.owner.email}`));
+      expect(preview.staff).toEqual([
+        { id: employee.id, name: 'Nimali', jobTitle: null, photoUrl: null, branchIds: [branch.id], serviceIds: [service.id] },
+      ]);
+      expect(JSON.stringify(preview)).not.toMatch(new RegExp(`tenantId|status|buffer|0779999999|createdAt|${a.tenantId}|${a.owner.email}`));
     });
   });
 });

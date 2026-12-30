@@ -64,6 +64,9 @@ Files must therefore upload directly from the browser to storage.
   not support named prepared statements.
 - [Backups](https://supabase.com/docs/guides/platform/backups) on Pro are daily, kept for 7
   days, and **do not include Storage files**. Those need a separate backup.
+- [Storage](https://supabase.com/docs/guides/storage): set `STORAGE_URL` to `https://<project>.supabase.co/storage/v1` and
+  `STORAGE_SECRET_KEY` to a secret key on the API and the worker. Leave `STORAGE_BROWSER_URL` unset.
+  Run `npm run storage:setup` once per environment to create the buckets.
 - Disable the Data API, because the browser must only use the NestJS API.
 
 ## Redis
@@ -89,6 +92,7 @@ Never run migrations when the API or worker starts.
 
 ## Verified locally
 
+- Uploading, checking and publishing images, in the production containers.
 - The API, worker and migration images build and run; the API and worker run as a non-root user.
 - The API reports 503 on `/health/ready` while Redis is down, stays live, and recovers.
 - The worker finishes an active job, including its database work, before shutting down.
@@ -102,5 +106,7 @@ Never run migrations when the API or worker starts.
 - Swagger UI assets on Vercel, which its NestJS guide does not cover. Swagger is off by default.
 - Prisma through the Supabase poolers, including under scale-out.
 - Redis and database access from Vercel and the worker host, and latency between them.
-- Direct uploads to Supabase Storage (Phase 2).
+- Uploads to hosted Supabase Storage, including browser access from the web app's address. They are tested
+  against Supabase's own storage server running locally.
+- The `sharp` image library on Vercel: its Linux binaries, bundle size and memory use.
 - A worker health signal and alerts suited to the chosen host.

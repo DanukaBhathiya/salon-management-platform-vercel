@@ -17,12 +17,13 @@ export const session = ok({ accessToken: 'token', user });
  * POST /auth/refresh, and "GET /branches" for everything outside /auth.
  */
 export function start(path: string, api: Record<string, Handler[]>) {
-  const calls: { path: string; body: unknown; tenantId?: string }[] = [];
+  const calls: { path: string; body: unknown; headers: Record<string, string>; tenantId?: string }[] = [];
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
     const path = url.replace('/api/v1', '');
     const key = path.startsWith('/auth/') ? path.slice(6) : `${init.method} ${path}`;
-    const body: unknown = init.body ? JSON.parse(init.body as string) : undefined;
-    calls.push({ path: key, body, tenantId: (init.headers as Record<string, string>)['X-Tenant-Id'] });
+    const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : (init.body ?? undefined);
+    const headers = init.headers as Record<string, string>;
+    calls.push({ path: key, body, headers, tenantId: headers['X-Tenant-Id'] });
     const answers = api[key];
     if (!answers?.length) return Promise.reject(new Error(`Unexpected request: ${key}`));
     return Promise.resolve((answers.length > 1 ? answers.shift()! : answers[0]!)(body));

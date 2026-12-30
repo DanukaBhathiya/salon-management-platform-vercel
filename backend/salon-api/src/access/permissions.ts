@@ -2,6 +2,7 @@ import type { TenantRole } from '../generated/prisma/enums.js';
 
 /**
  * The tenant permission matrix. Documented in docs/SECURITY.md.
+ * Branch limits apply on top of it: see branch-scope.ts.
  * SUPER_ADMIN is deliberately absent: it gives no access to tenant endpoints.
  */
 export const ROLE_PERMISSIONS = {
@@ -17,9 +18,22 @@ export const ROLE_PERMISSIONS = {
     'branch:manage',
     'service:read',
     'service:manage',
+    'employee:read',
+    'employee:manage',
+    'schedule:read-own',
   ],
-  SALON_MANAGER: ['tenant:read', 'member:read', 'salon:read', 'branch:read', 'service:read', 'service:manage'],
-  EMPLOYEE: ['tenant:read', 'salon:read', 'branch:read', 'service:read'],
+  SALON_MANAGER: [
+    'tenant:read',
+    'member:read',
+    'salon:read',
+    'branch:read',
+    'service:read',
+    'service:manage',
+    'employee:read',
+    'employee:manage',
+    'schedule:read-own',
+  ],
+  EMPLOYEE: ['tenant:read', 'salon:read', 'branch:read', 'service:read', 'schedule:read-own'],
 } as const satisfies Record<TenantRole, readonly string[]>;
 
 export type Permission = (typeof ROLE_PERMISSIONS)[TenantRole][number];

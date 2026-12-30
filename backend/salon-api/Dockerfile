@@ -19,6 +19,8 @@ COPY package.json package-lock.json ./
 # Omitting optional packages drops the Prisma CLI, which npm would otherwise keep
 # as an optional peer of @prisma/client. It is only needed at build time.
 RUN npm ci --omit=dev --omit=optional
+# The image library's Linux binaries are optional packages too, but they are needed.
+COPY --from=build /app/node_modules/@img ./node_modules/@img
 
 # API by default. Run the worker with: node dist/worker.js
 FROM base AS runtime

@@ -40,8 +40,10 @@ export function ButtonLink({ secondary, ...props }: LinkProps & { secondary?: bo
 }
 
 /** Asks once more before doing something that is hard to undo. */
-export function ConfirmButton({ label, question, confirmLabel, onConfirm, disabled }: {
+export function ConfirmButton({ label, name, question, confirmLabel, onConfirm, disabled }: {
   label: string;
+  /** For screen readers, when several buttons share a label. It should start with the label. */
+  name?: string;
   question: string;
   confirmLabel: string;
   onConfirm: () => void;
@@ -50,7 +52,7 @@ export function ConfirmButton({ label, question, confirmLabel, onConfirm, disabl
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
-      <Button secondary disabled={disabled} onClick={() => setAsking(true)}>
+      <Button secondary aria-label={name} disabled={disabled} onClick={() => setAsking(true)}>
         {label}
       </Button>
     );

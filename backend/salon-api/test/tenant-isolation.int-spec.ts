@@ -13,6 +13,7 @@ interface MemberPage {
 
 /** Routes that need no sign-in. A new public route must be added here deliberately. */
 const PUBLIC_ROUTES = [
+  'post /invitations/preview',
   'get /health',
   'get /health/ready',
   'post /auth/register',

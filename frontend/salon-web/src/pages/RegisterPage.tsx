@@ -1,4 +1,4 @@
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { registerSchema } from '../auth/schemas';
 import { useSession, useSetSession } from '../auth/session';
 import { Form } from '../components/Form';
@@ -8,8 +8,9 @@ import { register } from '../lib/api';
 export function RegisterPage() {
   const session = useSession();
   const setSession = useSetSession();
+  const state = useLocation().state as { from?: string } | null;
 
-  if (session.data) return <Navigate to="/account" replace />;
+  if (session.data) return <Navigate to={state?.from ?? '/account'} replace />;
   return (
     <Page title="Create an account">
       <Form
@@ -31,7 +32,7 @@ export function RegisterPage() {
       />
       <p>
         Already have an account?{' '}
-        <Link to="/login" className={linkClass}>
+        <Link to="/login" state={state} className={linkClass}>
           Sign in
         </Link>
       </p>

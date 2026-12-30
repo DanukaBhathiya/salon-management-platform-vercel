@@ -27,6 +27,9 @@ const MAIL: Record<ActionTokenPurpose, { minutes: number; path: string; subject:
   },
 };
 
+/** A business name is chosen by users, so it must not be able to shape the message. */
+const singleLine = (text: string): string => text.replace(/\s+/g, ' ');
+
 @Processor(ACCOUNT_MAIL_QUEUE)
 export class AccountMailProcessor extends WorkerHost {
   private readonly logger = new Logger(AccountMailProcessor.name);
@@ -40,9 +43,31 @@ export class AccountMailProcessor extends WorkerHost {
   }
 
   async process(job: Job<AccountMailJob>): Promise<void> {
-    const purpose = job.name as ActionTokenPurpose;
+    if ('invitationId' in job.data) return this.sendInvitation(job.data.invitationId);
+    return this.sendAccountMail(job.name as ActionTokenPurpose, job.data.userId);
+  }
+
+  private async sendInvitation(id: string): Promise<void> {
+    const token = generateToken();
+    // Checked now: it may have been cancelled or accepted since. A retry replaces the token.
+    const { count } = await this.prisma.invitation.updateMany({
+      where: { id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      data: { tokenHash: hashToken(token) },
+    });
+    if (count === 0) return;
+    const invitation = await this.prisma.invitation.findUniqueOrThrow({
+      where: { id },
+      select: { email: true, tenant: { select: { name: true } } },
+    });
+    await this.sender.send({
+      to: invitation.email,
+      subject: `Join ${singleLine(invitation.tenant.name)}`,
+      text: `You have been invited to join ${singleLine(invitation.tenant.name)}. This link works for 7 days.\n\n${this.link('/accept-invitation', token)}\n\nIf you did not expect this, ignore this email.`,
+    });
+  }
+
+  private async sendAccountMail(purpose: ActionTokenPurpose, userId: string): Promise<void> {
     const mail = MAIL[purpose];
-    const { userId } = job.data;
     // Checked now, not when queued: the account may have changed since.
     const user = await this.prisma.user.findUnique({ where: { id: userId, status: 'ACTIVE' } });
     if (!user || (purpose === 'EMAIL_VERIFICATION' && user.emailVerifiedAt)) return;
@@ -52,14 +77,17 @@ export class AccountMailProcessor extends WorkerHost {
     await this.prisma.actionToken.create({
       data: { userId, purpose, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + mail.minutes * 60_000) },
     });
-    // After "#", so that the token is not sent to servers or saved in their logs.
-    const link = `${this.config.get<string>('WEB_APP_URL')}${mail.path}#token=${token}`;
-    await this.sender.send({ to: user.email, subject: mail.subject, text: mail.body(link) });
+    await this.sender.send({ to: user.email, subject: mail.subject, text: mail.body(this.link(mail.path, token)) });
+  }
+
+  /** After "#", so that the token is not sent to servers or saved in their logs. */
+  private link(path: string, token: string): string {
+    return `${this.config.get<string>('WEB_APP_URL')}${path}#token=${token}`;
   }
 
   @OnWorkerEvent('failed')
   onFailed(job: Job<AccountMailJob> | undefined, error: Error): void {
-    this.logger.error(`${job?.name} email attempt ${job?.attemptsMade} failed for user ${job?.data.userId}: ${error.message}`);
+    this.logger.error(`${job?.name} email attempt ${job?.attemptsMade} (${job?.id}) failed: ${error.message}`);
   }
 
   @OnWorkerEvent('error')

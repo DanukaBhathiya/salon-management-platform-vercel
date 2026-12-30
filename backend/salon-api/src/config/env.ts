@@ -1,5 +1,5 @@
 import { plainToInstance, Transform, Type, type ClassConstructor } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsString, Matches, Max, Min, MinLength, validateSync } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsString, Matches, Max, Min, MinLength, ValidateIf, validateSync } from 'class-validator';
 
 /** Settings shared by the API and the worker. */
 export class BaseEnv {
@@ -17,6 +17,25 @@ export class BaseEnv {
 
   @Matches(/^rediss?:\/\//, { message: 'REDIS_URL must be a Redis URL' })
   REDIS_URL!: string;
+
+  /** The Supabase Storage API, such as https://project.supabase.co/storage/v1 */
+  @Matches(/^https?:\/\/.+[^/]$/, { message: 'STORAGE_URL must be a URL without a trailing slash' })
+  STORAGE_URL!: string;
+
+  /** The same API as browsers reach it, if that differs. May be a path on the web app's own address. */
+  @ValidateIf((_, value) => value !== undefined)
+  @Matches(/^(https?:\/\/|\/).*[^/]$/, { message: 'STORAGE_BROWSER_URL must be a URL or path without a trailing slash' })
+  STORAGE_BROWSER_URL?: string;
+
+  @IsString({ message: 'STORAGE_SECRET_KEY is required' })
+  @IsNotEmpty({ message: 'STORAGE_SECRET_KEY is required' })
+  STORAGE_SECRET_KEY!: string;
+
+  @Matches(/^[a-z0-9-]+$/, { message: 'STORAGE_PUBLIC_BUCKET must use small letters, numbers and hyphens' })
+  STORAGE_PUBLIC_BUCKET: string = 'public-media';
+
+  @Matches(/^[a-z0-9-]+$/, { message: 'STORAGE_PRIVATE_BUCKET must use small letters, numbers and hyphens' })
+  STORAGE_PRIVATE_BUCKET: string = 'private-uploads';
 }
 
 export class ApiEnv extends BaseEnv {

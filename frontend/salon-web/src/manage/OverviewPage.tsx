@@ -9,6 +9,7 @@ const STEPS: Record<OnboardingStep, [label: string, path: string]> = {
   CATEGORY: ['Choose a salon category', 'profile'],
   BRANCH: ['Add an active branch with opening hours', 'branches'],
   SERVICE: ['Add a public service at that branch', 'services'],
+  STAFF: ['Add someone who offers it, with working hours', 'staff'],
 };
 
 export function OverviewPage() {

@@ -2,17 +2,34 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TenantContext } from '../access/access.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { PageQuery } from '../common/api/pagination.js';
-import { ApiException } from '../common/exceptions/api.exception.js';
+import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { TenantRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
-import type { MemberDto, MemberPageDto } from './member.dto.js';
+import type { MemberDto, MemberPageDto, UpdateRolesDto } from './member.dto.js';
 
-const INCLUDE = { roles: true, user: { select: { fullName: true, email: true } } } as const;
+const INCLUDE = {
+  roles: true,
+  user: { select: { fullName: true, email: true } },
+  branches: { select: { branchId: true } },
+  employee: { select: { id: true } },
+} as const;
 type MemberRow = Prisma.TenantMembershipGetPayload<{ include: typeof INCLUDE }>;
 
-const toDto = ({ id, user, roles }: MemberRow): MemberDto => ({ id, ...user, roles: roles.map((r) => r.role) });
+const toDto = ({ id, user, roles, allBranches, branches, employee }: MemberRow): MemberDto => ({
+  id,
+  ...user,
+  roles: roles.map((r) => r.role),
+  allBranches,
+  branchIds: branches.map((b) => b.branchId),
+  employeeId: employee?.id ?? null,
+});
+
+/** A limited manager sees themselves and the staff of their branches. */
+const visibleMember = ({ branchIds, membershipId }: TenantContext): Prisma.TenantMembershipWhereInput =>
+  branchIds
+    ? { OR: [{ id: membershipId }, { employee: { branches: { some: { branchId: { in: branchIds } } } } }] }
+    : {};
 
 @Injectable()
 export class MembersService {
@@ -21,8 +38,8 @@ export class MembersService {
     private readonly audit: AuditService,
   ) {}
 
-  async list({ tenantId }: TenantContext, { page, pageSize }: PageQuery): Promise<MemberPageDto> {
-    const where = { tenantId, status: 'ACTIVE' } as const;
+  async list(tenant: TenantContext, { page, pageSize }: PageQuery): Promise<MemberPageDto> {
+    const where: Prisma.TenantMembershipWhereInput = { tenantId: tenant.tenantId, status: 'ACTIVE', ...visibleMember(tenant) };
     const [rows, total] = await Promise.all([
       this.prisma.tenantMembership.findMany({
         where,
@@ -36,14 +53,23 @@ export class MembersService {
     return { items: rows.map(toDto), page, pageSize, total };
   }
 
-  updateRoles(tenant: TenantContext, actorUserId: string, memberId: string, roles: TenantRole[]): Promise<MemberDto> {
+  updateRoles(tenant: TenantContext, actorUserId: string, memberId: string, dto: UpdateRolesDto): Promise<MemberDto> {
+    const { tenantId } = tenant;
+    const { roles, allBranches } = dto;
     return this.change(tenant, memberId, roles.includes('SALON_OWNER'), async (tx, member) => {
+      if (allBranches !== undefined) {
+        const branchIds = allBranches ? [] : (dto.branchIds ?? []);
+        const found = await tx.branch.count({ where: { id: { in: branchIds }, tenantId, status: { not: 'ARCHIVED' } } });
+        if (found !== branchIds.length) throw invalidField('branchIds', 'Choose from your own branches');
+        await tx.membershipBranch.deleteMany({ where: { tenantId, membershipId: member.id } });
+        await tx.membershipBranch.createMany({ data: branchIds.map((branchId) => ({ tenantId, membershipId: member.id, branchId })) });
+      }
       const updated = await tx.tenantMembership.update({
         where: { id: member.id },
-        data: { roles: { deleteMany: {}, create: roles.map((role) => ({ role })) } },
+        data: { allBranches, roles: { deleteMany: {}, create: roles.map((role) => ({ role })) } },
         include: INCLUDE,
       });
-      await this.record(tx, 'member.roles_changed', tenant, actorUserId, member, { to: roles });
+      await this.record(tx, 'member.roles_changed', tenant, actorUserId, member, { to: roles, ...(allBranches === undefined ? {} : { allBranches }) });
       return toDto(updated);
     });
   }
@@ -52,6 +78,8 @@ export class MembersService {
   remove(tenant: TenantContext, actorUserId: string, memberId: string): Promise<void> {
     return this.change(tenant, memberId, false, async (tx, member) => {
       await tx.tenantMembership.update({ where: { id: member.id }, data: { status: 'REMOVED' } });
+      // Frees the staff profile for a new login.
+      await tx.employee.updateMany({ where: { tenantId: tenant.tenantId, membershipId: member.id }, data: { membershipId: null } });
       await this.record(tx, 'member.removed', tenant, actorUserId, member);
     });
   }

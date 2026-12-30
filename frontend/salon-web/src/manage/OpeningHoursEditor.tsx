@@ -1,15 +1,13 @@
 import { Button, FieldGroup } from '../components/ui';
 import type { OpeningPeriod } from './api';
 import { WEEKDAYS } from './format';
+import { TimeInput } from './TimeInput';
 
 interface Props {
   value: OpeningPeriod[];
   onChange: (value: OpeningPeriod[]) => void;
   error?: string;
 }
-
-const inputClass =
-  'min-h-11 rounded-md border border-slate-500 bg-white px-2 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900';
 
 export function OpeningHoursEditor({ value, onChange, error }: Props) {
   const change = (target: OpeningPeriod, patch: Partial<OpeningPeriod>) =>
@@ -29,21 +27,17 @@ export function OpeningHoursEditor({ value, onChange, error }: Props) {
                 {periods.length === 0 && <p className="sm:pt-2">Closed</p>}
                 {periods.map((period, i) => (
                   <div key={i} className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="time"
-                      aria-label={`${day} opens${i ? ` (${i + 1})` : ''}`}
+                    <TimeInput
+                      label={`${day} opens${i ? ` (${i + 1})` : ''}`}
                       value={period.opens}
-                      onChange={(e) => change(period, { opens: e.target.value })}
-                      className={inputClass}
+                      onChange={(opens) => change(period, { opens })}
                     />
                     <span>to</span>
-                    <input
-                      type="time"
-                      aria-label={`${day} closes${i ? ` (${i + 1})` : ''}`}
-                      // Time inputs cannot show 24:00, which is how the API writes the end of the day.
-                      value={period.closes === '24:00' ? '00:00' : period.closes}
-                      onChange={(e) => change(period, { closes: e.target.value === '00:00' ? '24:00' : e.target.value })}
-                      className={inputClass}
+                    <TimeInput
+                      end
+                      label={`${day} closes${i ? ` (${i + 1})` : ''}`}
+                      value={period.closes}
+                      onChange={(closes) => change(period, { closes })}
                     />
                     <Button
                       secondary

@@ -27,7 +27,7 @@ export class MembersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRolesDto,
   ): Promise<MemberDto> {
-    return this.members.updateRoles(tenant, auth.userId, id, dto.roles);
+    return this.members.updateRoles(tenant, auth.userId, id, dto);
   }
 
   @Delete(':id')

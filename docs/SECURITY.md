@@ -28,7 +28,7 @@ limited by rate limiting. Sign-in and password reset do not reveal it.
 2. `AccessGuard` loads the user's active membership of that tenant, and creates the `TenantContext`.
 3. Services take the `TenantContext` and include its `tenantId` in every query.
 
-Branches, services and categories are linked by `(tenant_id, id)` pairs, so PostgreSQL also refuses a
+Branches, services, staff, schedules, invitations and files are linked by `(tenant_id, id)` pairs, so PostgreSQL also refuses a
 link between two tenants, even if a service forgets to check.
 
 A tenant that does not exist and one you do not belong to give the same answer. A record in another
@@ -55,18 +55,47 @@ restrict the API itself, which connects as the table owner.
 | `branch:manage` | Yes | No | No |
 | `service:read` | Yes | Yes | Yes |
 | `service:manage` | Yes | Yes | No |
+| `employee:read`, `employee:manage` | Yes | Yes | No |
+| `schedule:read-own` | Yes | Yes | Yes |
 
 - The matrix is defined in `backend/salon-api/src/access/permissions.ts` and tested.
 - A business always keeps at least one owner.
 - `SUPER_ADMIN` gives no access to tenant endpoints. Its own audited endpoints come in Phase 5.
 - Any user can be a booking customer, so `CUSTOMER` is not a stored role.
-- Roles apply to the whole business. Limiting a manager to certain branches is not built yet.
+
+### Branch limits
+
+- An owner can limit a manager to certain branches. Owners are never limited, and employees see only
+  the branches they work at.
+- A limited manager sees records linked to at least one of their branches, but can change only those
+  whose branches are all theirs. Service categories belong to the whole business, so they cannot edit them.
+- If every allowed branch is removed, the manager sees none, not all.
+- Making a staff member inactive blocks an employee-only login immediately. Removing them ends it.
+
+## Invitations
+
+- Only an owner can invite, and only as manager or employee. An owner role is given to an existing member.
+- A link works once, for 7 days, and only for an account with the invited email address. Sending it
+  again or cancelling it stops the earlier link.
+- Accepting also confirms the email address, because the link was sent there.
+
+## Images
+
+1. The API checks access, type (JPEG, PNG, WebP) and size (10 MB), creates the file name itself, and
+   returns an upload address that works for 2 hours.
+2. The browser sends the file straight to a **private** bucket.
+3. The API reads it, checks its real content, and makes a new WebP copy without location or camera
+   data. Only that copy goes to the **public** bucket.
+
+Files that are not images are deleted. The worker removes abandoned and deleted files every hour.
+The storage secret key stays on the server. Published images can be opened by anyone with the address.
 
 ## Logs and audit
 
 - Every response has an `X-Request-Id`, which appears in logs, errors and audit records.
 - Request logs hold the method, path, status, duration, and user and tenant IDs. They leave out query
   strings, headers and bodies.
+- The reason for a staff member's leave is not copied to the audit log.
 - `audit_logs` is append only, enforced by a database trigger.
 
 ## Known gaps

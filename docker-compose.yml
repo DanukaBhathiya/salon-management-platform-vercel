@@ -4,6 +4,12 @@ x-app-environment: &app-environment
   NODE_ENV: production
   DATABASE_URL: postgresql://salon:salon_local_only@postgres:5432/salon
   REDIS_URL: redis://redis:6379
+  STORAGE_URL: http://storage:5000
+  # A path, so the browser goes through the web app's development proxy.
+  STORAGE_BROWSER_URL: /storage/v1
+  STORAGE_SECRET_KEY: &storage-key eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.nT8fHp3_ioEVuoe5W0zzE1CcaGKzi83lhYwvIZWO6iI
+  STORAGE_PUBLIC_BUCKET: public-media
+  STORAGE_PRIVATE_BUCKET: private-uploads
 
 x-app: &app
   build: { context: ./backend/salon-api, target: runtime }
@@ -13,6 +19,7 @@ x-app: &app
   depends_on:
     migrate: { condition: service_completed_successfully }
     redis: { condition: service_healthy }
+    storage-setup: { condition: service_completed_successfully }
 
 services:
   # Local-only credentials. Ports are bound to this machine.
@@ -45,6 +52,42 @@ services:
     image: axllent/mailpit:v1.35
     ports: ['127.0.0.1:1026:1025', '127.0.0.1:8026:8025']
 
+  # Supabase's own storage server, keeping files on disk. The key is for local use only.
+  storage:
+    image: supabase/storage-api:v1.112.8
+    environment:
+      DATABASE_URL: postgresql://postgres:storage_local_only@storage-db:5432/postgres
+      DB_INSTALL_ROLES: 'true'
+      AUTH_JWT_SECRET: local-development-only-storage-secret
+      ANON_KEY: *storage-key
+      SERVICE_KEY: *storage-key
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      STORAGE_FILE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: local
+      REGION: local
+      GLOBAL_S3_BUCKET: local
+      FILE_SIZE_LIMIT: '20971520'
+      UPLOAD_SIGNED_URL_EXPIRATION_TIME: '7200'
+    ports: ['127.0.0.1:5010:5000']
+    volumes: [storage-files:/var/lib/storage]
+    depends_on:
+      storage-db: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, --no-verbose, --tries=1, --spider, 'http://127.0.0.1:5000/status']
+      interval: 3s
+      retries: 30
+
+  storage-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: storage_local_only
+    volumes: [storage-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres]
+      interval: 2s
+      retries: 30
+
   # The services below start only with: docker compose --profile app up --build
   migrate:
     build: { context: ./backend/salon-api, target: migrate }
@@ -53,6 +96,16 @@ services:
       DIRECT_URL: postgresql://salon:salon_local_only@postgres:5432/salon
     depends_on:
       postgres: { condition: service_healthy }
+
+  storage-setup:
+    build: { context: ./backend/salon-api, target: runtime }
+    image: salon-vercel-api:local
+    profiles: [app]
+    command: [node, dist/storage/setup.js]
+    environment:
+      <<: *app-environment
+    depends_on:
+      storage: { condition: service_healthy }
 
   api:
     <<: *app
@@ -80,3 +133,5 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  storage-db-data:
+  storage-files:
