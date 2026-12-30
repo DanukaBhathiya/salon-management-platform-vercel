@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentAuth, CurrentTenant, RequirePermission, type TenantContext } from '../access/access.decorators.js';
 import { AppointmentPageDto } from '../appointments/appointment.dto.js';
@@ -40,6 +40,15 @@ export class CustomersController {
     @Query() query: PageQuery,
   ): Promise<AppointmentPageDto> {
     return this.appointments.listForCustomer(tenant, id, query);
+  }
+
+  /** Removes the person's details for good. The appointments stay, without a name. */
+  @Post(':id/erase')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('customer:erase')
+  @ApiEnvelope()
+  erase(@CurrentTenant() tenant: TenantContext, @CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.customers.erase(tenant, auth.userId, id);
   }
 
   @Put(':id/note')

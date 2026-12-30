@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Button, Facts, FormError, linkClass, Page, TextArea } from '../components/ui';
+import { Button, ConfirmButton, Facts, FormError, linkClass, Page, TextArea } from '../components/ui';
 import type { CustomerDetails } from './api';
 import { AppointmentList } from './AppointmentsPage';
 import { Pager, QueryState } from './QueryState';
@@ -8,7 +8,7 @@ import { useBusiness, useBusinessMutation, useBusinessQuery } from './useBusines
 
 export function CustomerPage() {
   const id = useParams().id!;
-  const { api, base } = useBusiness();
+  const { api, base, roles } = useBusiness();
   const customer = useBusinessQuery(['customer', id], () => api.customer(id));
   return (
     <Page wide title={customer.data?.fullName ?? 'Customer'}>
@@ -37,6 +37,7 @@ export function CustomerPage() {
               ]}
             />
             <Note customer={c} />
+            {roles.includes('SALON_OWNER') && <Erase customer={c} />}
           </>
         )}
       </QueryState>
@@ -56,6 +57,23 @@ function Note({ customer }: { customer: CustomerDetails }) {
       <Button secondary disabled={save.isPending || note.trim() === (customer.note ?? '')} onClick={() => save.mutate()}>
         Save note
       </Button>
+    </div>
+  );
+}
+
+function Erase({ customer }: { customer: CustomerDetails }) {
+  const { api } = useBusiness();
+  const erase = useBusinessMutation(() => api.eraseCustomer(customer.id));
+  return (
+    <div className="space-y-3">
+      <FormError message={erase.error?.message} />
+      <ConfirmButton
+        label="Erase personal details"
+        question={`Remove the name, contact details and notes of ${customer.fullName} for good? Past appointments stay, without a name.`}
+        confirmLabel="Yes, erase them"
+        disabled={erase.isPending}
+        onConfirm={erase.mutate}
+      />
     </div>
   );
 }

@@ -25,6 +25,7 @@ const PUBLIC_ROUTES = [
   'post /public/appointments/:id/reschedule',
   'get /health',
   'get /health/ready',
+  'get /health/operations',
   'post /auth/register',
   'post /auth/login',
   'post /auth/refresh',

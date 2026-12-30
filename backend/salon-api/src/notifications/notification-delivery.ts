@@ -4,7 +4,7 @@ import { bookingToken } from '../appointments/reference.js';
 import { singleLine } from '../common/text.js';
 import type { WorkerEnv } from '../config/env.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { MailSender } from '../mail/mail-sender.js';
+import { mailErrorCode, MailSender } from '../mail/mail-sender.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isStillTrue, write } from './messages.js';
 
@@ -84,8 +84,7 @@ export class NotificationDelivery {
   }
 
   private async failed({ id, tenantId, attemptCount }: Message, error: unknown): Promise<void> {
-    const code = (error as { code?: unknown } | null)?.code;
-    const errorCode = typeof code === 'string' ? code.slice(0, 60) : 'UNKNOWN';
+    const errorCode = mailErrorCode(error);
     const final = attemptCount >= MAX_ATTEMPTS;
     this.logger.error(`Notification ${id} attempt ${attemptCount} failed (${errorCode})${final ? ', giving up' : ''}`);
     await this.prisma.$transaction([

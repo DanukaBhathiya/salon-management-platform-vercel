@@ -22,6 +22,8 @@ model SystemSetting {
 enum UserStatus {
   ACTIVE
   SUSPENDED
+  /// The personal data is gone. The row stays, because history refers to it.
+  DELETED
 }
 
 /// Platform staff only. Gives no access to tenant endpoints.
@@ -740,6 +742,7 @@ model Notification {
 
   @@unique([tenantId, id])
   @@index([status, nextAttemptAt])
+  @@index([tenantId, createdAt])
   @@index([tenantId, appointmentId])
   @@map("notifications")
 }

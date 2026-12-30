@@ -49,6 +49,13 @@ export class ResetPasswordDto extends TokenDto {
   password!: string;
 }
 
+export class DeleteAccountDto {
+  @ApiProperty({ description: 'The current password' })
+  @IsString()
+  @MaxLength(128)
+  password!: string;
+}
+
 export class ChangePasswordDto {
   @ApiProperty()
   @IsString()

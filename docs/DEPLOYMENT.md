@@ -91,7 +91,8 @@ the sending domain.
 2. Deploy the worker using `backend/salon-api/Dockerfile` with the command `node dist/worker.js`.
 3. Deploy the API, then the web app.
 
-Never run migrations when the API or worker starts.
+Never run migrations when the API or worker starts. [RUNBOOK.md](RUNBOOK.md) has the full steps, and what to do
+when something goes wrong. Test with [UAT.md](UAT.md) before launch.
 
 ## Before the first salon
 
@@ -102,6 +103,8 @@ Never run migrations when the API or worker starts.
 
 ## Verified locally
 
+- A backup of 640,000 appointments was saved, restored into an empty database and compared, in under 80 seconds.
+- The API image has no known serious vulnerability that has a fix.
 - Uploading, checking and publishing images, in the production containers.
 - The API, worker and migration images build and run; the API and worker run as a non-root user.
 - The API reports 503 on `/health/ready` while Redis is down, stays live, and recovers.
@@ -119,4 +122,6 @@ Never run migrations when the API or worker starts.
 - Uploads to hosted Supabase Storage, including browser access from the web app's address. They are tested
   against Supabase's own storage server running locally.
 - The `sharp` image library on Vercel: its Linux binaries, bundle size and memory use.
-- A worker health signal and alerts suited to the chosen host.
+- An uptime monitor on `/api/v1/health/operations`, and alerts at each provider.
+- The web app's Content Security Policy on Vercel. It was tested locally with the same headers.
+- The **Migrate production** workflow, and a restore into Supabase.

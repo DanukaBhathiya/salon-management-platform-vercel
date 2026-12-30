@@ -93,6 +93,11 @@ export function AccountPage() {
       <Button secondary disabled={signOut.isPending} onClick={() => signOut.mutate()}>
         Sign out
       </Button>
+      <p>
+        <Link to="/account/delete" className={linkClass}>
+          Delete your account
+        </Link>
+      </p>
     </Page>
   );
 }

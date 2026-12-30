@@ -355,6 +355,7 @@ export function salonApi(tenantId: string) {
       call<PageOf<Customer>>('GET', `/customers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page) })}`),
     customer: (id: string) => call<CustomerDetails>('GET', `/customers/${id}`),
     customerAppointments: (id: string, page: number) => call<PageOf<Appointment>>('GET', `/customers/${id}/appointments?page=${page}`),
+    eraseCustomer: (id: string) => call<null>('POST', `/customers/${id}/erase`),
     saveCustomerNote: (id: string, note: string) => call<CustomerDetails>('PUT', `/customers/${id}/note`, { note }),
     summary: () => call<Summary>('GET', '/reports/summary'),
     appointmentReport: (query: URLSearchParams) => call<AppointmentReport>('GET', `/reports/appointments?${query}`),

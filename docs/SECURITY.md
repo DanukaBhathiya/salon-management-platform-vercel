@@ -17,7 +17,7 @@
   token, so the raw value is never stored in PostgreSQL or Redis.
 - **Rate limits** are counted in Redis. If Redis is down, limited endpoints return `503` rather than
   accept unlimited attempts. Signed-in users can keep working.
-- **CSRF:** only `refresh` and `logout` rely on the cookie, and both also check the `Origin` header.
+- **CSRF:** only `refresh` and `logout` rely on the cookie. They, sign-in and registration also check the `Origin` header.
 
 Registration says when an email address already has an account. That is a deliberate usability choice,
 limited by rate limiting. Sign-in and password reset do not reveal it.
@@ -60,7 +60,7 @@ restrict the API itself, which connects as the table owner.
 | `appointment:read`, `appointment:progress` | Yes | Yes | Own appointments |
 | `appointment:manage` | Yes | Yes | No |
 | `customer:read`, `customer:manage`, `report:read` | Yes | Yes | No |
-| `audit:read`, `subscription:manage` | Yes | No | No |
+| `audit:read`, `subscription:manage`, `customer:erase` | Yes | No | No |
 
 - The matrix is defined in `backend/salon-api/src/access/permissions.ts` and tested.
 - A business always keeps at least one owner.
@@ -96,7 +96,7 @@ restrict the API itself, which connects as the table owner.
   reference and a wrong secret give the same answer. The secret is computed from `BOOKING_LINK_SECRET`,
   not stored, and is sent in a header, never in a logged address. Anyone holding the link can cancel or move the booking.
 - **Signed-in customers** can open only their own bookings. A guest who types someone else's phone number
-  does not get linked to that person's customer record.
+  does not get linked to that person's customer record. Nor is a booking made by staff linked to an account.
 - **Employees** see the customer's name for their own appointments, but not the phone number or email.
 - **Staff notes** are never sent to customers.
 - `appointment_status_history` records every change with its actor, and is append only.
@@ -112,7 +112,8 @@ See [ADR 3](ADR/0003-booking.md) for how double booking is prevented.
   not the provider's message, which can contain addresses.
 - A guest's email holds their secret booking link, so anyone who can read that email can change the booking.
 - Someone can enter another person's email address when booking. That person then gets the messages for that
-  booking, which say how to cancel it. Rate limits restrict this.
+  booking, which say how to cancel it. Rate limits restrict this, and
+  there is a daily limit per booking and per business. See [ADR 6](ADR/0006-production-readiness.md).
 - Reminders are optional for each booking. The other messages are about the booking itself.
 
 ## Invitations
@@ -146,5 +147,6 @@ The storage secret key stays on the server. Published images can be opened by an
 
 - Guests are not asked to prove that a phone number is theirs, so false bookings are limited only by rate limits.
 - No multi-factor sign-in, **including for Super Admins**, and no check against leaked passwords.
-- Expired sessions and tokens are not deleted yet.
-- CI checks dependencies for vulnerabilities, but does not scan the container image.
+- The code was reviewed, but nobody has done a penetration test.
+
+What is stored about people, and how it is removed, is in [PRIVACY.md](PRIVACY.md).

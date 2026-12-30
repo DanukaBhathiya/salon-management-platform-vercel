@@ -17,6 +17,11 @@ export interface Queued {
   nextAttemptAt: Date;
 }
 
+const DAY_MS = 86_400_000;
+const NEW_TENANT_DAYS = 7;
+/** Messages in 24 hours. Bookings always succeed; only the email is left out. */
+export const DAILY = { appointment: 10, newTenant: 100, tenant: 1_000 } as const;
+
 /**
  * "record" writes messages in the caller's transaction. "enqueue" runs after it commits.
  * If enqueueing fails, the worker still finds the message in PostgreSQL.
@@ -38,11 +43,12 @@ export class NotificationOutbox {
         status: true,
         contactEmail: true,
         sendReminder: true,
-        tenant: { select: { salon: { select: { reminderHours: true } } } },
+        tenant: { select: { createdAt: true, salon: { select: { reminderHours: true } } } },
       },
     });
     if (!contactEmail) return [];
     const now = new Date();
+    if (await this.isExcessive(tx, tenantId, appointmentId, tenant.createdAt, now)) return [];
     const message = (event: NotificationEvent, dedupeKey: string, nextAttemptAt: Date) => ({
       tenantId,
       appointmentId,
@@ -60,6 +66,20 @@ export class NotificationOutbox {
       data.push(message('REMINDER', `${appointmentId}:reminder:${startsAt.toISOString()}`, remindAt));
     }
     return tx.notification.createManyAndReturn({ data, skipDuplicates: true, select: { id: true, nextAttemptAt: true } });
+  }
+
+  /**
+   * Nobody proves that an email address is theirs, so the amount is limited. Otherwise a booking,
+   * or a business made for the purpose, could be used to send mail to strangers.
+   */
+  private async isExcessive(tx: Prisma.TransactionClient, tenantId: string, appointmentId: string, tenantCreatedAt: Date, now: Date): Promise<boolean> {
+    const createdAt = { gt: new Date(now.getTime() - DAY_MS) };
+    const isNew = tenantCreatedAt.getTime() > now.getTime() - NEW_TENANT_DAYS * DAY_MS;
+    const perAppointment = await tx.notification.count({ where: { tenantId, appointmentId, createdAt } });
+    const perTenant = await tx.notification.count({ where: { tenantId, createdAt } });
+    if (perAppointment < DAILY.appointment && perTenant < (isNew ? DAILY.newTenant : DAILY.tenant)) return false;
+    this.logger.warn(`Daily email limit reached for tenant ${tenantId}, appointment ${appointmentId}`);
+    return true;
   }
 
   async enqueue(messages: Queued[]): Promise<void> {

@@ -3,7 +3,7 @@
 Multi-tenant salon management and online booking SaaS. The product brief is
 [salon-management-platform-vercel-ai-agent-brief.md](salon-management-platform-vercel-ai-agent-brief.md).
 
-**Status:** Phase 5 (plans and administration). Customers can find a published salon, book with or without an
+**Status:** Phase 6 (production readiness), the last planned phase. Nothing is deployed yet. Customers can find a published salon, book with or without an
 account, and cancel or move the booking. They get emails about it, and a reminder. Salons work with
 appointments, customers, staff, services, branches, reports and an activity log. Plans limit what a salon can
 add, and Super Admins manage salons, plans and payments. Text messages, online payments and reviews are not built.
@@ -37,7 +37,7 @@ cd backend/salon-api && npm run dev:worker     # uses the compiled dist/ output
 cd frontend/salon-web && npm ci && npm run dev # web app on http://localhost:5173
 ```
 
-- Health: `GET /api/v1/health` (process) and `GET /api/v1/health/ready` (PostgreSQL and Redis)
+- Health: `GET /api/v1/health` (process), `/health/ready` (PostgreSQL and Redis) and `/health/operations` (worker and email)
 - Outgoing email is caught locally: http://localhost:8026
 - API documentation: http://localhost:3000/api/docs when `SWAGGER_ENABLED=true`
 
@@ -61,6 +61,7 @@ docker compose --profile app down
 | `npm test` | Unit tests | Component tests |
 | `npm run test:integration` | Needs Docker | No |
 | `npm run build` | Yes | Yes |
+| `npm run test:load` | Needs the containers. See the [runbook](docs/RUNBOOK.md) | No |
 
 ## Troubleshooting
 
@@ -75,4 +76,5 @@ docker compose --profile app down
 
 See [docs/SECURITY.md](docs/SECURITY.md) for sign-in, roles and tenant isolation,
 [docs/ADR](docs/ADR) for important decisions such as how double booking is prevented, and
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for hosting.
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for hosting. For running it in production there are the
+[runbook](docs/RUNBOOK.md), the [acceptance test](docs/UAT.md) and the [personal data](docs/PRIVACY.md) overview.

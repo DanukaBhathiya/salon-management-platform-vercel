@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPi
 import { ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentAuth, SignedIn } from '../access/access.decorators.js';
 import { ApiEnvelope } from '../common/api/response.js';
+import { RateLimit } from '../common/rate-limit/rate-limit.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AvailabilityDto, AvailabilityQuery, CustomerAppointmentQuery, CustomerBookingDto, CustomerBookingPageDto, CustomerProfileDto, ReasonDto, RescheduleDto } from './appointment.dto.js';
 import { CustomerBookingsService } from './customer-bookings.service.js';
@@ -60,6 +61,7 @@ export class CustomerController {
   @Post('appointments/:id/cancel')
   @HttpCode(HttpStatus.OK)
   @SignedIn()
+  @RateLimit({ by: 'user', limit: 30, windowSeconds: 3600 })
   @ApiEnvelope(CustomerBookingDto)
   cancel(
     @CurrentAuth() { userId }: AuthContext,
@@ -72,6 +74,7 @@ export class CustomerController {
   @Post('appointments/:id/reschedule')
   @HttpCode(HttpStatus.OK)
   @SignedIn()
+  @RateLimit({ by: 'user', limit: 30, windowSeconds: 3600 })
   @ApiEnvelope(CustomerBookingDto)
   reschedule(
     @CurrentAuth() { userId }: AuthContext,

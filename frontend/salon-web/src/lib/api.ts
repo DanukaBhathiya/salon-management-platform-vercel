@@ -117,6 +117,10 @@ export const logout = async (): Promise<void> => {
   await send('/auth/logout', 'POST');
   accessToken = null;
 };
+export const deleteAccount = async (input: { password: string }): Promise<void> => {
+  await authorized('/auth/delete-account', 'POST', input);
+  accessToken = null;
+};
 export const verifyEmail = (token: string) => send<null>('/auth/verify', 'POST', { token });
 export const forgotPassword = (input: { email: string }) => send<null>('/auth/forgot-password', 'POST', input);
 export const resetPassword = (input: { token: string; password: string }) =>

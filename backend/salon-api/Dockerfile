@@ -25,6 +25,8 @@ COPY --from=build /app/node_modules/@img ./node_modules/@img
 # API by default. Run the worker with: node dist/worker.js
 FROM base AS runtime
 ENV NODE_ENV=production
+# Package managers are not needed to run, and bring their own vulnerable packages.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY package.json ./
 COPY --from=production-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

@@ -75,8 +75,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # The load test pretends to be many visitors.
       - run: docker compose --profile app up --build -d --wait --wait-timeout 180
+        env:
+          TRUST_PROXY_HOPS: 1
       - run: curl --fail --silent --show-error http://localhost:3000/api/v1/health/ready
       - run: docker compose exec -T worker node dist/queue/ping.js
+      # Any known serious vulnerability that has a fix fails the build.
+      - name: Scan the image
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 salon-vercel-api:local
+      # Small and forgiving: shared machines vary. It catches errors, double bookings and very slow queries.
+      - name: Load test
+        working-directory: backend/salon-api
+        run: npm ci && npm run test:load
+        env:
+          LOAD_TENANTS: 50
+          LOAD_APPOINTMENTS: 5000
+          LOAD_SECONDS: 2
+          LOAD_LIMIT_MS: 3000
+      # The worker writes every minute, so it stops first to keep the row counts equal.
+      - name: Back up and restore
+        run: docker compose stop api worker && scripts/backup.sh ci.dump && scripts/check-restore.sh ci.dump
+        env:
+          DIRECT_URL: postgresql://salon:salon_local_only@postgres:5432/salon
+          BACKUP_NETWORK: salon-vercel_default
       - if: failure()
         run: docker compose --profile app logs --no-color --tail 100
