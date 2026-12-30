@@ -1,12 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsEmail, IsEnum, IsIn, IsPhoneNumber, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsPhoneNumber, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { PageDto, PageQuery } from '../common/api/pagination.js';
 import { LOCAL_DATE_PATTERN, LOCAL_TIME_PATTERN } from '../common/time/zoned-time.js';
 import { ToPhone } from '../common/validation/phone.js';
 import { Trim, TrimToNull } from '../common/validation/text.js';
 import { MayBeOmitted } from '../common/validation/validation.pipe.js';
-import { AppointmentActor, AppointmentSource, AppointmentStatus } from '../generated/prisma/enums.js';
+import { AppointmentActor, AppointmentSource, AppointmentStatus, NotificationEvent, NotificationStatus } from '../generated/prisma/enums.js';
 import { ACTIONS, type AppointmentAction } from './status.js';
 
 const LOCAL_TIME = { example: '2026-01-31T09:00', description: "In the salon's time zone" } as const;
@@ -82,6 +82,10 @@ class BookingDto {
   @IsEmail({}, { message: 'Enter a valid email address' })
   @MaxLength(254)
   email: string | null = null;
+
+  @ApiProperty({ required: false, default: true, description: 'Whether to email a reminder' })
+  @IsBoolean()
+  sendReminder: boolean = true;
 }
 
 export class CreateBookingDto extends BookingDto {
@@ -230,7 +234,14 @@ class HistoryEntryDto {
   @ApiProperty({ example: '2026-01-31T09:00' }) at!: string;
 }
 
+class MessageDto {
+  @ApiProperty({ enum: NotificationEvent }) event!: NotificationEvent;
+  @ApiProperty({ enum: NotificationStatus }) status!: NotificationStatus;
+  @ApiProperty({ example: '2026-01-31T09:00', description: 'When it was sent, or will be tried' }) at!: string;
+}
+
 export class AppointmentDetailsDto extends AppointmentDto {
+  @ApiProperty({ type: [MessageDto], description: 'Emails to the customer' }) messages!: MessageDto[];
   @ApiProperty() timezone!: string;
   @ApiProperty({ type: [HistoryEntryDto] }) history!: HistoryEntryDto[];
 }

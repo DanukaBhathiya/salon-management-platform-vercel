@@ -1,6 +1,8 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TenantContext } from '../access/access.types.js';
 import { hasPermission } from '../access/permissions.js';
+import { AuditService } from '../audit/audit.service.js';
+import type { PageQuery } from '../common/api/pagination.js';
 import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
 import { addDays, startOfDate, toLocalTime } from '../common/time/zoned-time.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -69,7 +71,25 @@ export class AppointmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly engine: BookingEngine,
+    private readonly audit: AuditService,
   ) {}
+
+  /** Newest first. */
+  async listForCustomer(tenant: TenantContext, customerId: string, { page, pageSize }: PageQuery): Promise<AppointmentPageDto> {
+    const where = { AND: [{ customerId }, visibleAppointments(tenant)] };
+    const [timezone, rows, total] = await Promise.all([
+      this.timezone(tenant),
+      this.prisma.appointment.findMany({
+        where,
+        include: INCLUDE,
+        orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.appointment.count({ where }),
+    ]);
+    return { items: rows.map((row) => this.toDto(tenant, row, timezone)), page, pageSize, total, timezone };
+  }
 
   async list(tenant: TenantContext, query: AppointmentQuery): Promise<AppointmentPageDto> {
     const { page, pageSize, branchId, employeeId, status } = query;
@@ -148,8 +168,10 @@ export class AppointmentsService {
         requestId,
         customerId: customer.id,
         contact,
+        sendReminder: dto.sendReminder,
         staffNote: dto.staffNote,
       });
+      await this.audited(tx, 'create', tenantId, actorUserId, id);
       return this.details(tx, tenant, id);
     });
   }
@@ -159,6 +181,7 @@ export class AppointmentsService {
       const appointment = await this.find(tx, tenant, id);
       if (!isAllowed(action, appointment.status, appointment.startsAt, new Date())) throw actionNotAllowed();
       await this.engine.changeStatus(tx, appointment, TARGET[action], staff(actorUserId), reason);
+      await this.audited(tx, action, tenant.tenantId, actorUserId, id);
       return this.details(tx, tenant, id);
     });
   }
@@ -170,6 +193,7 @@ export class AppointmentsService {
       const { timezone } = await tx.tenant.findUniqueOrThrow({ where: { id: tenant.tenantId } });
       const search = searchFor(appointment, timezone, dto.employeeId, null);
       await this.engine.move(tx, appointment, search, dto.startsAt, appointment.status, staff(actorUserId));
+      await this.audited(tx, 'reschedule', tenant.tenantId, actorUserId, id);
       return this.details(tx, tenant, id);
     });
   }
@@ -178,6 +202,11 @@ export class AppointmentsService {
     await this.find(this.prisma, tenant, id);
     await this.prisma.appointment.update({ where: { id }, data: { staffNote } });
     return this.get(tenant, id);
+  }
+
+  /** Customers' own changes are in the appointment's history only. */
+  private audited(tx: Prisma.TransactionClient, action: string, tenantId: string, actorUserId: string, targetId: string): Promise<void> {
+    return this.audit.record(tx, { action: `appointment.${action}`, tenantId, actorUserId, targetType: 'appointment', targetId });
   }
 
   private async find(db: Prisma.TransactionClient, tenant: TenantContext, id: string): Promise<Row> {
@@ -200,6 +229,7 @@ export class AppointmentsService {
       include: {
         ...INCLUDE,
         tenant: { select: { timezone: true } },
+        notifications: { orderBy: [{ createdAt: 'asc' }, { nextAttemptAt: 'asc' }] },
         history: { include: { actorUser: { select: { fullName: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });
@@ -208,6 +238,7 @@ export class AppointmentsService {
     return {
       ...this.toDto(tenant, row, timezone),
       timezone,
+      messages: row.notifications.map((n) => ({ event: n.event, status: n.status, at: toLocalTime(n.sentAt ?? n.nextAttemptAt, timezone) })),
       history: row.history.map((h) => ({
         fromStatus: h.fromStatus,
         toStatus: h.toStatus,

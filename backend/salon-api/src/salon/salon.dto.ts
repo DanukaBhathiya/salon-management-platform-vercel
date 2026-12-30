@@ -102,6 +102,12 @@ export class BookingSettingsDto {
   @ApiProperty({ description: 'False leaves online bookings waiting for staff to confirm them' })
   @IsBoolean()
   autoConfirm!: boolean;
+
+  @ApiProperty({ minimum: 0, maximum: 168, description: 'Hours before the start. 0 sends no reminders.' })
+  @IsInt({ message: 'Enter a whole number of hours' })
+  @Min(0, { message: 'Enter 0 or more' })
+  @Max(168, { message: 'Use at most 168 hours (7 days)' })
+  reminderHours!: number;
 }
 
 class PublicBranchDto {

@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
 import { generateToken, hashToken } from '../auth/tokens.js';
+import { singleLine } from '../common/text.js';
 import type { WorkerEnv } from '../config/env.js';
 import type { ActionTokenPurpose } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -26,9 +27,6 @@ const MAIL: Record<ActionTokenPurpose, { minutes: number; path: string; subject:
       `Choose a new password using this link. It works for 30 minutes.\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password has not changed.`,
   },
 };
-
-/** A business name is chosen by users, so it must not be able to shape the message. */
-const singleLine = (text: string): string => text.replace(/\s+/g, ' ');
 
 @Processor(ACCOUNT_MAIL_QUEUE)
 export class AccountMailProcessor extends WorkerHost {

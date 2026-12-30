@@ -26,6 +26,9 @@ export const addDays = (date: string, days: number): string => {
   return value.toISOString().slice(0, 10);
 };
 
+/** 1 is Monday. */
+export const isoWeekday = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+
 const formatDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 

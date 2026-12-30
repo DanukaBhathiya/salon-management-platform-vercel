@@ -24,6 +24,10 @@ export const ROLE_PERMISSIONS = {
     'appointment:read',
     'appointment:progress',
     'appointment:manage',
+    'customer:read',
+    'customer:manage',
+    'report:read',
+    'audit:read',
   ],
   SALON_MANAGER: [
     'tenant:read',
@@ -38,6 +42,9 @@ export const ROLE_PERMISSIONS = {
     'appointment:read',
     'appointment:progress',
     'appointment:manage',
+    'customer:read',
+    'customer:manage',
+    'report:read',
   ],
   // Without appointment:manage, only the person's own appointments are included.
   EMPLOYEE: [

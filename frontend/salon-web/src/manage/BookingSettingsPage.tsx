@@ -13,6 +13,7 @@ const schema = z.object({
   maxAdvanceDays: z.number('Enter a number of days').int('Enter whole days').min(1, 'Use at least 1 day').max(365, 'Use at most 365 days'),
   changeNoticeHours: hours,
   autoConfirm: z.boolean(),
+  reminderHours: z.number('Enter a number of hours').int('Enter whole hours').min(0, 'Enter 0 or more').max(168, 'Use at most 168 hours (7 days)'),
 });
 
 export function BookingSettingsPage() {
@@ -20,7 +21,7 @@ export function BookingSettingsPage() {
   const settings = useBusinessQuery(['booking-settings'], api.bookingSettings);
   return (
     <Page title="Booking settings">
-      <p>These rules are for customers who book online. Your team can book at any free time.</p>
+      <p>The time rules are for customers who book online. Your team can book at any free time.</p>
       <QueryState query={settings}>{(data) => <SettingsForm settings={data} />}</QueryState>
     </Page>
   );
@@ -37,6 +38,7 @@ function SettingsForm({ settings }: { settings: BookingSettings }) {
       maxAdvanceDays: settings.maxAdvanceDays,
       changeNoticeHours: settings.changeNoticeMinutes / 60,
       autoConfirm: settings.autoConfirm,
+      reminderHours: settings.reminderHours,
     },
     onSubmit: async ({ minNoticeHours, changeNoticeHours, ...rest }) => {
       await api.saveBookingSettings({
@@ -64,6 +66,12 @@ function SettingsForm({ settings }: { settings: BookingSettings }) {
         hint="After this, customers must contact you."
         {...number}
         {...field('changeNoticeHours', { valueAsNumber: true })}
+      />
+      <Field
+        label="Email a reminder before the appointment (hours)"
+        hint="For new bookings, including those your team adds. Enter 0 for no reminders."
+        {...number}
+        {...field('reminderHours', { valueAsNumber: true })}
       />
       <Checkbox label="Confirm online bookings automatically" {...form.register('autoConfirm')} />
       <FormError message={formError} />

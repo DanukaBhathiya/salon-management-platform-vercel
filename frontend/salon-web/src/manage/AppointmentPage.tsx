@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router';
 import { formatWhen, STATUS_NAMES, timeOf, todayIn } from '../booking/format';
 import { SlotPicker } from '../booking/SlotPicker';
 import { Button, Field, FormError, linkClass, Page, Select, TextArea } from '../components/ui';
-import type { AppointmentAction, AppointmentDetails } from './api';
+import { type AppointmentAction, type AppointmentDetails, canManage, type MessageEvent, type MessageStatus } from './api';
 import { formatDuration, formatMoney } from './format';
 import { QueryState } from './QueryState';
 import { useBusiness, useBusinessMutation, useBusinessQuery } from './useBusiness';
@@ -35,6 +35,7 @@ export function AppointmentPage() {
             <Summary appointment={data} />
             {data.actions.length > 0 && <Actions key={data.status + data.startsAt} appointment={data} />}
             <StaffNote appointment={data} />
+            <Messages appointment={data} />
             <History appointment={data} />
           </>
         )}
@@ -44,10 +45,20 @@ export function AppointmentPage() {
 }
 
 function Summary({ appointment: a }: { appointment: AppointmentDetails }) {
+  const { base, roles } = useBusiness();
   const rows: [string, ReactNode][] = [
     ['Status', STATUS_NAMES[a.status]],
     ['When', `${formatWhen(a.startsAt)}–${timeOf(a.endsAt)}`],
-    ['Customer', a.customer.name],
+    [
+      'Customer',
+      canManage(roles, 'staff') ? (
+        <Link to={`${base}/customers/${a.customer.id}`} className={linkClass}>
+          {a.customer.name}
+        </Link>
+      ) : (
+        a.customer.name
+      ),
+    ],
     ...(a.customer.phone
       ? [
           [
@@ -207,6 +218,39 @@ function StaffNote({ appointment }: { appointment: AppointmentDetails }) {
       <Button secondary disabled={save.isPending || note.trim() === (appointment.staffNote ?? '')} onClick={() => save.mutate()}>
         Save note
       </Button>
+    </section>
+  );
+}
+
+const MESSAGE_NAMES: Record<MessageEvent, string> = {
+  BOOKED: 'Booking received',
+  CONFIRMED: 'Confirmation',
+  RESCHEDULED: 'New time',
+  CANCELLED: 'Cancellation',
+  REMINDER: 'Reminder',
+};
+const MESSAGE_STATUS: Record<MessageStatus, (at: string) => string> = {
+  PENDING: (at) => `Planned for ${at}`,
+  SENT: (at) => `Sent ${at}`,
+  SKIPPED: () => 'Not sent, because it no longer applied',
+  FAILED: () => 'Could not be sent. Contact the customer yourself.',
+};
+
+function Messages({ appointment }: { appointment: AppointmentDetails }) {
+  if (appointment.messages.length === 0) return null;
+  return (
+    <section aria-labelledby="messages">
+      <h2 id="messages" className="font-semibold text-slate-900">
+        Emails to the customer
+      </h2>
+      <ul className="mt-2 divide-y divide-slate-300">
+        {appointment.messages.map(({ event, status, at }, index) => (
+          <li key={index} className="py-2">
+            <p className="text-slate-900">{MESSAGE_NAMES[event]}</p>
+            <p className={`text-sm ${status === 'FAILED' ? 'text-red-700' : ''}`}>{MESSAGE_STATUS[status](formatWhen(at))}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

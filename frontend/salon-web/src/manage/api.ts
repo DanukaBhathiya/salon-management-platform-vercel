@@ -129,7 +129,10 @@ export interface BookingSettings {
   maxAdvanceDays: number;
   changeNoticeMinutes: number;
   autoConfirm: boolean;
+  reminderHours: number;
 }
+export type MessageEvent = 'BOOKED' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'REMINDER';
+export type MessageStatus = 'PENDING' | 'SENT' | 'SKIPPED' | 'FAILED';
 export type AppointmentAction = 'confirm' | 'check-in' | 'start' | 'complete' | 'no-show' | 'cancel' | 'reschedule';
 export interface Appointment {
   id: string;
@@ -149,6 +152,7 @@ export interface Appointment {
   actions: AppointmentAction[];
 }
 export interface AppointmentDetails extends Appointment {
+  messages: { event: MessageEvent; status: MessageStatus; at: string }[];
   timezone: string;
   history: {
     fromStatus: AppointmentStatus | null;
@@ -170,6 +174,7 @@ export interface AppointmentInput {
   phone: string;
   email: string;
   staffNote: string;
+  sendReminder: boolean;
 }
 export interface AppointmentFilter {
   from: string;
@@ -177,6 +182,54 @@ export interface AppointmentFilter {
   branchId: string;
   employeeId: string;
   page: number;
+}
+export interface Customer {
+  id: string;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+}
+export interface CustomerDetails extends Customer {
+  note: string | null;
+  completed: number;
+  cancelled: number;
+  noShows: number;
+  upcoming: number;
+}
+/** Values are what was booked. Payments are not recorded. */
+export interface Summary {
+  today: string;
+  currency: string;
+  todayTotal: number;
+  todayCompleted: number;
+  todayRemaining: number;
+  todayNoShows: number;
+  todayBookedValue: string;
+  waiting: number;
+  nextSevenDays: number;
+}
+export interface AppointmentReport {
+  currency: string;
+  periods: { period: string; upcoming: number; completed: number; cancelled: number; noShow: number }[];
+  services: { name: string; booked: number }[];
+  employees: { name: string; completed: number; noShow: number; completedValue: string }[];
+  retention: { customers: number; returning: number };
+}
+interface PeriodValue {
+  period: string;
+  booked: string;
+  completed: string;
+}
+export interface RevenueReport {
+  currency: string;
+  periods: PeriodValue[];
+  total: PeriodValue;
+}
+export interface AuditEntry {
+  id: string;
+  action: string;
+  actorName: string | null;
+  createdAt: string;
 }
 export interface Tenant {
   id: string;
@@ -278,6 +331,22 @@ export function salonApi(tenantId: string) {
       if (employeeId) query.set('employeeId', employeeId);
       return call<PageOf<Appointment> & { timezone: string }>('GET', `/appointments?${query}`);
     },
+    /** Every appointment in the range, for a calendar. */
+    allAppointments: (from: string, to: string, filter: { branchId: string; employeeId: string }) =>
+      everything((page, pageSize) => {
+        const chosen = Object.entries(filter).filter(([, value]) => value);
+        const query = new URLSearchParams([['from', from], ['to', to], ['page', String(page)], ['pageSize', String(pageSize)], ...chosen]);
+        return call<PageOf<Appointment>>('GET', `/appointments?${query}`);
+      }),
+    customers: (q: string, page: number) =>
+      call<PageOf<Customer>>('GET', `/customers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page) })}`),
+    customer: (id: string) => call<CustomerDetails>('GET', `/customers/${id}`),
+    customerAppointments: (id: string, page: number) => call<PageOf<Appointment>>('GET', `/customers/${id}/appointments?page=${page}`),
+    saveCustomerNote: (id: string, note: string) => call<CustomerDetails>('PUT', `/customers/${id}/note`, { note }),
+    summary: () => call<Summary>('GET', '/reports/summary'),
+    appointmentReport: (query: URLSearchParams) => call<AppointmentReport>('GET', `/reports/appointments?${query}`),
+    revenueReport: (query: URLSearchParams) => call<RevenueReport>('GET', `/reports/revenue?${query}`),
+    auditLogs: list<AuditEntry>('/audit-logs'),
     appointment: (id: string) => call<AppointmentDetails>('GET', `/appointments/${id}`),
     createAppointment: (body: AppointmentInput) => call<AppointmentDetails>('POST', '/appointments', body),
     slots: (query: URLSearchParams) => call<Availability>('GET', `/appointments/availability?${query}`),

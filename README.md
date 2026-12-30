@@ -3,10 +3,10 @@
 Multi-tenant salon management and online booking SaaS. The product brief is
 [salon-management-platform-vercel-ai-agent-brief.md](salon-management-platform-vercel-ai-agent-brief.md).
 
-**Status:** Phase 3 (appointments). Customers can find a published salon, book with or without an
-account, and cancel or move the booking. Owners, managers and employees work with appointments, staff,
-services and branches. Customers are not sent emails or messages about bookings yet, and there are no
-reviews.
+**Status:** Phase 4 (business management). Customers can find a published salon, book with or without an
+account, and cancel or move the booking. They get emails about it, and a reminder. Salons work with
+appointments, customers, staff, services, branches, reports and an activity log. Text messages, payments
+and reviews are not built.
 
 | Part | Location | Stack |
 |---|---|---|

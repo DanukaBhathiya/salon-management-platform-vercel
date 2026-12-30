@@ -81,6 +81,7 @@ export interface BookingInput {
   phone: string;
   email: string;
   note: string;
+  sendReminder: boolean;
 }
 export interface CustomerProfile {
   fullName: string;

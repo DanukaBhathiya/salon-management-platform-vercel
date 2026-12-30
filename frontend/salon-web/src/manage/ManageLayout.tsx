@@ -6,11 +6,14 @@ import { ButtonLink, linkClass, Page } from '../components/ui';
 const LINKS: [path: string, label: string, roles?: TenantRole[]][] = [
   ['', 'Overview'],
   ['appointments', 'Appointments'],
+  ['customers', 'Customers', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['reports', 'Reports', ['SALON_OWNER', 'SALON_MANAGER']],
   ['profile', 'Profile'],
   ['branches', 'Branches'],
   ['services', 'Services'],
   ['staff', 'Staff', ['SALON_OWNER', 'SALON_MANAGER']],
   ['team', 'Access', ['SALON_OWNER']],
+  ['activity', 'Activity', ['SALON_OWNER']],
   ['my-schedule', 'My schedule', ['EMPLOYEE']],
   ['preview', 'Preview'],
 ];

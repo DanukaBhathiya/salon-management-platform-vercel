@@ -81,8 +81,8 @@ Use a `rediss://` URL so traffic is encrypted.
 
 ## Email
 
-The worker sends account emails over SMTP, so any provider with SMTP works. A provider has not been
-chosen. Set `SMTP_URL`, `MAIL_FROM` and `WEB_APP_URL` on the worker only, and set up SPF and DKIM for
+The worker sends account and booking emails over SMTP, so any provider with SMTP works. A provider has not been
+chosen. Set `SMTP_URL`, `MAIL_FROM` and `WEB_APP_URL` on the worker only (links in emails use `WEB_APP_URL`), and set up SPF and DKIM for
 the sending domain.
 
 ## Release order

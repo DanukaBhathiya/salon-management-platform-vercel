@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { formatDate, STATUS_NAMES, timeOf, todayIn } from '../booking/format';
 import { Button, ButtonLink, Field, linkClass, Page, Select } from '../components/ui';
-import { canManage } from './api';
+import { type Appointment, canManage } from './api';
 import { Pager, QueryState } from './QueryState';
-import { addDays } from './schedule';
+import { addDays, isoWeekday } from './schedule';
 import { useBusiness, useBusinessQuery } from './useBusiness';
 
 export function AppointmentsPage() {
@@ -21,34 +21,52 @@ export function AppointmentsPage() {
           </Link>
         )}
       </div>
-      <QueryState query={tenant}>{({ timezone }) => <Day today={todayIn(timezone)} manages={manages} />}</QueryState>
+      <QueryState query={tenant}>{({ timezone }) => <Calendar today={todayIn(timezone)} manages={manages} />}</QueryState>
     </Page>
   );
 }
 
-function Day({ today, manages }: { today: string; manages: boolean }) {
+function Calendar({ today, manages }: { today: string; manages: boolean }) {
   const [params, setParams] = useSearchParams();
   const date = params.get('date') || today;
-  const show = (day: string) => setParams({ date: day });
+  const week = params.get('view') === 'week';
+  const show = (day: string, asWeek = week) => setParams({ date: day, ...(asWeek ? { view: 'week' } : {}) });
+  const step = week ? 7 : 1;
+  const unit = week ? 'week' : 'day';
+  const monday = addDays(date, 1 - isoWeekday(date));
   const [filter, setFilter] = useState({ branchId: '', employeeId: '' });
 
   return (
     <>
       <div className="flex flex-wrap items-end gap-3">
-        <Button secondary onClick={() => show(addDays(date, -1))}>
-          Previous day
+        <Button secondary onClick={() => show(addDays(date, -step))}>
+          Previous {unit}
         </Button>
         <Button secondary disabled={date === today} onClick={() => show(today)}>
           Today
         </Button>
-        <Button secondary onClick={() => show(addDays(date, 1))}>
-          Next day
+        <Button secondary onClick={() => show(addDays(date, step))}>
+          Next {unit}
         </Button>
         <Field label="Date" type="date" value={date} onChange={(event) => event.target.value && show(event.target.value)} />
       </div>
+      <div role="group" aria-label="View" className="flex gap-3">
+        <Button secondary={week} aria-pressed={!week} onClick={() => show(date, false)}>
+          Day
+        </Button>
+        <Button secondary={!week} aria-pressed={week} onClick={() => show(date, true)}>
+          Week
+        </Button>
+      </div>
       {manages && <Filters value={filter} onChange={setFilter} />}
-      <h2 className="font-semibold text-slate-900">{formatDate(date)}</h2>
-      <DayList key={`${date} ${filter.branchId} ${filter.employeeId}`} date={date} {...filter} />
+      {week ? (
+        <Week key={`${monday} ${filter.branchId} ${filter.employeeId}`} monday={monday} today={today} filter={filter} onDay={(day) => show(day, false)} />
+      ) : (
+        <>
+          <h2 className="font-semibold text-slate-900">{formatDate(date)}</h2>
+          <DayList key={`${date} ${filter.branchId} ${filter.employeeId}`} date={date} {...filter} />
+        </>
+      )}
     </>
   );
 }
@@ -89,7 +107,7 @@ function Filters({ value, onChange }: { value: Filter; onChange: (value: Filter)
 }
 
 function DayList({ date, branchId, employeeId }: Filter & { date: string }) {
-  const { api, base } = useBusiness();
+  const { api } = useBusiness();
   const [page, setPage] = useState(1);
   const appointments = useBusinessQuery(['appointments', date, branchId, employeeId, page], () =>
     api.appointments({ from: date, to: date, branchId, employeeId, page }),
@@ -99,27 +117,60 @@ function DayList({ date, branchId, employeeId }: Filter & { date: string }) {
       {(data) => (
         <>
           {data.items.length === 0 && <p>No appointments on this day.</p>}
-          <ul className="divide-y divide-slate-300">
-            {data.items.map((a) => (
-              <li key={a.id} className={`flex gap-4 py-3 ${a.status === 'CANCELLED' || a.status === 'NO_SHOW' ? 'text-slate-500' : ''}`}>
-                <p className="w-24 shrink-0 text-slate-900 tabular-nums">
-                  {timeOf(a.startsAt)}–{timeOf(a.endsAt)}
-                </p>
-                <div className="min-w-0">
-                  <Link to={`${base}/appointments/${a.id}`} className={`${linkClass} break-words`}>
-                    {a.customer.name}
-                  </Link>
-                  <p className="break-words">{a.items.map((i) => i.name).join(', ')}</p>
-                  <p className="text-sm break-words">
-                    {a.employee.name} · {a.branch.name} · {STATUS_NAMES[a.status]}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <AppointmentList items={data.items} />
           <Pager {...data} onPage={setPage} />
         </>
       )}
     </QueryState>
+  );
+}
+
+function Week({ monday, today, filter, onDay }: { monday: string; today: string; filter: Filter; onDay: (date: string) => void }) {
+  const { api } = useBusiness();
+  const appointments = useBusinessQuery(['appointments', 'week', monday, filter], () => api.allAppointments(monday, addDays(monday, 6), filter));
+  return (
+    <QueryState query={appointments}>
+      {(items) =>
+        Array.from({ length: 7 }, (_, index) => addDays(monday, index)).map((date) => {
+          const onDate = items.filter((a) => a.startsAt.startsWith(date));
+          return (
+            <section key={date} aria-labelledby={date} className="border-t border-slate-300 pt-3">
+              <h2 id={date} className="font-semibold text-slate-900">
+                <button type="button" className={`${linkClass} min-h-11 text-left font-semibold`} onClick={() => onDay(date)}>
+                  {formatDate(date)}
+                </button>
+                {date === today && ' (today)'}
+              </h2>
+              {onDate.length === 0 ? <p className="text-sm">No appointments</p> : <AppointmentList items={onDate} />}
+            </section>
+          );
+        })
+      }
+    </QueryState>
+  );
+}
+
+export function AppointmentList({ items, withDate }: { items: Appointment[]; withDate?: boolean }) {
+  const { base } = useBusiness();
+  return (
+    <ul className="divide-y divide-slate-300">
+      {items.map((a) => (
+        <li key={a.id} className={`flex gap-4 py-3 ${a.status === 'CANCELLED' || a.status === 'NO_SHOW' ? 'text-slate-500' : ''}`}>
+          <p className="w-24 shrink-0 text-slate-900 tabular-nums">
+            {withDate && <span className="block">{a.startsAt.slice(0, 10)}</span>}
+            {timeOf(a.startsAt)}–{timeOf(a.endsAt)}
+          </p>
+          <div className="min-w-0">
+            <Link to={`${base}/appointments/${a.id}`} className={`${linkClass} break-words`}>
+              {withDate ? a.items.map((i) => i.name).join(', ') : a.customer.name}
+            </Link>
+            {!withDate && <p className="break-words">{a.items.map((i) => i.name).join(', ')}</p>}
+            <p className="text-sm break-words">
+              {a.employee.name} · {a.branch.name} · {STATUS_NAMES[a.status]}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -23,8 +23,19 @@ const profile = (done: boolean, publishedAt: string | null = null) => ({
   gallery: [],
   onboarding: ['PROFILE', 'CATEGORY', 'BRANCH', 'SERVICE', 'STAFF'].map((step) => ({ step, done })),
 });
+const summary = {
+  today: '2026-01-31',
+  currency: 'LKR',
+  todayTotal: 0,
+  todayCompleted: 0,
+  todayRemaining: 0,
+  todayNoShows: 0,
+  todayBookedValue: '0.00',
+  waiting: 0,
+  nextSevenDays: 0,
+};
 const open = (path: string, api: Record<string, Handler[]>, role: TenantRole = 'SALON_OWNER') =>
-  start(`${BASE}${path}`, { refresh: [as(role)], ...api });
+  start(`${BASE}${path}`, { refresh: [as(role)], 'GET /reports/summary': [ok(summary)], ...api });
 
 afterEach(() => {
   cleanup();

@@ -69,6 +69,7 @@ export class CustomerBookingsService {
         requestId,
         customerId: await this.customerFor(tx, tenantId, userId, contact),
         contact,
+        sendReminder: dto.sendReminder,
         customerNote: dto.note,
       });
     });

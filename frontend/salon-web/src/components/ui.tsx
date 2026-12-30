@@ -78,6 +78,20 @@ export function ConfirmButton({ label, name, question, confirmLabel, onConfirm, 
   );
 }
 
+/** Labelled figures, such as counts and money. */
+export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-sm text-slate-600">{label}</dt>
+          <dd className="text-lg font-semibold break-words text-slate-900 tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 interface Labelled {
   label: string;
   hint?: string;

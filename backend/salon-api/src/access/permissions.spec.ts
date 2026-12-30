@@ -21,6 +21,10 @@ const MATRIX: [Permission, TenantRole[]][] = [
   ['appointment:read', ['SALON_OWNER', 'SALON_MANAGER', 'EMPLOYEE']],
   ['appointment:progress', ['SALON_OWNER', 'SALON_MANAGER', 'EMPLOYEE']],
   ['appointment:manage', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['customer:read', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['customer:manage', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['report:read', ['SALON_OWNER', 'SALON_MANAGER']],
+  ['audit:read', ['SALON_OWNER']],
 ];
 const ROLES: TenantRole[] = ['SALON_OWNER', 'SALON_MANAGER', 'EMPLOYEE'];
 

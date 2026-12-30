@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, todayIn } from '../booking/format';
 import type { TenantRole } from '../lib/api';
 import { click, fail, type Handler, ok, start, type, user } from '../test/start';
-import { addDays } from './schedule';
+import { addDays, isoWeekday } from './schedule';
 
 const T = 'tenant-1';
 const TODAY = todayIn('Asia/Colombo');
@@ -30,6 +30,10 @@ const appointment = {
   staffNote: null,
   actions: ['check-in', 'start', 'cancel', 'reschedule'],
   timezone: 'Asia/Colombo',
+  messages: [
+    { event: 'BOOKED', status: 'FAILED', at: `${TODAY}T08:00` },
+    { event: 'REMINDER', status: 'PENDING', at: `${TODAY}T09:00` },
+  ],
   history: [{ fromStatus: null, toStatus: 'CONFIRMED', previousStartsAt: null, actor: 'CUSTOMER', actorName: null, reason: null, at: `${TODAY}T08:00` }],
 };
 const tenant = ok({ id: T, name: 'Glow', timezone: 'Asia/Colombo', currency: 'LKR' });
@@ -59,6 +63,20 @@ describe('day list', () => {
     expect(await screen.findByText('No appointments on this day.')).toBeTruthy();
   });
 
+  it('shows a week from Monday, and opens a day from it', async () => {
+    const monday = addDays(TODAY, 1 - isoWeekday(TODAY));
+    open(`/appointments?view=week&date=${TODAY}`, {
+      ...lists,
+      [`GET /appointments?from=${monday}&to=${addDays(monday, 6)}&page=1&pageSize=100`]: [page(appointment)],
+      [dayOf(TODAY)]: [page(appointment)],
+    });
+    expect(await screen.findByRole('link', { name: 'Kamala' })).toBeTruthy();
+    expect(screen.getAllByText('No appointments')).toHaveLength(6);
+    click(formatDate(TODAY));
+    expect(await screen.findByRole('heading', { name: formatDate(TODAY) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Day' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('gives employees no controls for adding or filtering', async () => {
     open('/appointments', { 'GET /tenant': [tenant], [dayOf(TODAY)]: [page(appointment)] }, 'EMPLOYEE');
     await screen.findByRole('link', { name: 'Kamala' });
@@ -69,6 +87,13 @@ describe('day list', () => {
 
 describe('one appointment', () => {
   const GET = 'GET /appointments/a1';
+
+  it('shows which emails were sent, and says when one failed', async () => {
+    open('/appointments/a1', { [GET]: [ok(appointment)] });
+    expect(await screen.findByText(/^Could not be sent/)).toBeTruthy();
+    expect(screen.getByText(/^Planned for/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Kamala' }).getAttribute('href')).toBe(`/manage/${T}/customers/c1`);
+  });
 
   it('offers only the actions the server allows', async () => {
     const { count } = open('/appointments/a1', {
@@ -121,13 +146,14 @@ describe('adding an appointment', () => {
       employeeId: null,
       startsAt: `${TODAY}T10:00`,
       fullName: 'Kamala',
+      sendReminder: true,
     });
   });
 });
 
 describe('booking settings', () => {
   it('shows hours and saves minutes', async () => {
-    const settings = { slotMinutes: 15, minNoticeMinutes: 90, maxAdvanceDays: 60, changeNoticeMinutes: 120, autoConfirm: true };
+    const settings = { slotMinutes: 15, minNoticeMinutes: 90, maxAdvanceDays: 60, changeNoticeMinutes: 120, autoConfirm: true, reminderHours: 24 };
     const { calls } = open('/appointments/settings', {
       ...lists,
       'GET /salon/booking-settings': [ok(settings)],
@@ -136,6 +162,7 @@ describe('booking settings', () => {
     });
     expect((await screen.findByLabelText<HTMLInputElement>('Shortest notice for a booking (hours)')).value).toBe('1.5');
     type('Shortest notice to cancel or move (hours)', '24');
+    type('Email a reminder before the appointment (hours)', '48');
     type('Offer a start time every', '30');
     fireEvent.click(screen.getByLabelText('Confirm online bookings automatically'));
     click('Save');
@@ -146,6 +173,7 @@ describe('booking settings', () => {
       maxAdvanceDays: 60,
       changeNoticeMinutes: 1440,
       autoConfirm: false,
+      reminderHours: 48,
     });
   });
 });
