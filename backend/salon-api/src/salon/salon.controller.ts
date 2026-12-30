@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { type AuthContext, CurrentAuth, CurrentTenant, RequirePermission, SignedIn, type TenantContext } from '../access/access.decorators.js';
+import { type AuthContext, CurrentAuth, CurrentTenant, Public, RequirePermission, type TenantContext } from '../access/access.decorators.js';
 import { ApiEnvelope } from '../common/api/response.js';
 import { RateLimit } from '../common/rate-limit/rate-limit.guard.js';
 import { ImageDto, StartSalonUploadDto, UploadDto } from '../media/media.dto.js';
 import { type FileOwner, MediaService } from '../media/media.service.js';
-import { PublicSalonDto, SalonCategoryDto, SalonProfileDto, UpdateSalonDto } from './salon.dto.js';
+import { BookingSettingsDto, PublicSalonDto, SalonCategoryDto, SalonProfileDto, UpdateSalonDto } from './salon.dto.js';
 import { SalonService } from './salon.service.js';
 
 const SALON_IMAGE: FileOwner = { purposes: ['SALON_LOGO', 'SALON_GALLERY'] };
@@ -19,7 +19,7 @@ export class SalonController {
   ) {}
 
   @Get('salon-categories')
-  @SignedIn()
+  @Public()
   @ApiEnvelope([SalonCategoryDto])
   categories(): Promise<SalonCategoryDto[]> {
     return this.salon.categories();
@@ -41,6 +41,25 @@ export class SalonController {
     @Body() dto: UpdateSalonDto,
   ): Promise<SalonProfileDto> {
     return this.salon.update(tenant, auth.userId, dto);
+  }
+
+  @Get('salon/booking-settings')
+  @RequirePermission('salon:read')
+  @ApiEnvelope(BookingSettingsDto)
+  bookingSettings(@CurrentTenant() tenant: TenantContext): Promise<BookingSettingsDto> {
+    return this.salon.bookingSettings(tenant);
+  }
+
+  /** Applies to new bookings. Existing ones are not changed. */
+  @Put('salon/booking-settings')
+  @RequirePermission('salon:update')
+  @ApiEnvelope(BookingSettingsDto)
+  updateBookingSettings(
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: BookingSettingsDto,
+  ): Promise<BookingSettingsDto> {
+    return this.salon.updateBookingSettings(tenant, auth.userId, dto);
   }
 
   /** The profile exactly as customers would see it. */

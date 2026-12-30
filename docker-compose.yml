@@ -4,6 +4,7 @@ x-app-environment: &app-environment
   NODE_ENV: production
   DATABASE_URL: postgresql://salon:salon_local_only@postgres:5432/salon
   REDIS_URL: redis://redis:6379
+  BOOKING_LINK_SECRET: local-development-only-change-in-production
   STORAGE_URL: http://storage:5000
   # A path, so the browser goes through the web app's development proxy.
   STORAGE_BROWSER_URL: /storage/v1

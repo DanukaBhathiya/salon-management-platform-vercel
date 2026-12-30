@@ -27,7 +27,7 @@ export function OverviewPage() {
               <p>
                 Your profile is{' '}
                 <strong className="text-slate-900">{publishedAt ? 'published' : 'not published'}</strong>.
-                {publishedAt && ' Customers will see it when the public site opens.'}
+                {publishedAt && ' Customers can find it and book.'}
               </p>
               <section aria-labelledby="setup">
                 <h2 id="setup" className="font-semibold text-slate-900">

@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TenantContext } from '../access/access.types.js';
 import { visibleBranch } from '../access/branch-scope.js';
+import { assertNoUpcoming } from '../appointments/upcoming.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { PageQuery } from '../common/api/pagination.js';
 import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
@@ -89,6 +90,7 @@ export class BranchesService {
     await this.prisma.$transaction(async (tx) => {
       // Otherwise a service being saved now could still be linked to this branch.
       await lockTenant(tx, tenantId);
+      await assertNoUpcoming(tx, { tenantId, branchId: id }, 'Move or cancel the upcoming appointments at this branch first.');
       const { count } = await tx.branch.updateMany({
         where: { id, tenantId, status: { not: 'ARCHIVED' } },
         data: { status: 'ARCHIVED' },

@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AuthContext, TenantContext } from '../access/access.types.js';
+import { assertNoUpcoming } from '../appointments/upcoming.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -59,6 +60,7 @@ export class TenantsService {
   update({ tenantId }: TenantContext, actorUserId: string, dto: UpdateTenantDto): Promise<TenantDto> {
     return this.prisma.$transaction(async (tx) => {
       await lockTenant(tx, tenantId);
+      if (dto.timezone !== undefined) await this.assertTimezoneMayChange(tx, tenantId, dto.timezone);
       if (dto.currency !== undefined) await this.assertCurrencyMayChange(tx, tenantId, dto.currency);
       const tenant = await tx.tenant.update({ where: { id: tenantId }, data: { ...dto }, select: SELECT });
       await this.audit.record(tx, {
@@ -71,6 +73,13 @@ export class TenantsService {
       });
       return tenant;
     });
+  }
+
+  /** Appointments keep their exact moment, so in a new time zone they would show a different time. */
+  private async assertTimezoneMayChange(tx: Prisma.TransactionClient, tenantId: string, timezone: string): Promise<void> {
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { timezone: true } });
+    if (tenant.timezone === timezone) return;
+    await assertNoUpcoming(tx, { tenantId }, 'The time zone cannot change while there are upcoming appointments.');
   }
 
   /** Prices are stored as plain amounts, so a new currency would silently change what they mean. */

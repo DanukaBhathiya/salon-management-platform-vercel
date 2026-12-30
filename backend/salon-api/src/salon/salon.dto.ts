@@ -1,7 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsEmail, IsPhoneNumber, IsString, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsPhoneNumber, IsString, Length, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { OpeningPeriodDto } from '../branches/branch.dto.js';
+import { PageDto, PageQuery } from '../common/api/pagination.js';
 import { Trim, TrimToNull } from '../common/validation/text.js';
+import { MayBeOmitted } from '../common/validation/validation.pipe.js';
 import { ImageDto } from '../media/media.dto.js';
 import { SLUG_PATTERN } from './slug.js';
 
@@ -74,6 +76,34 @@ export class SalonProfileDto {
   onboarding!: OnboardingStepDto[];
 }
 
+export class BookingSettingsDto {
+  @ApiProperty({ minimum: 5, maximum: 120, description: 'Minutes between the start times offered' })
+  @IsIn([5, 10, 15, 20, 30, 60, 120], { message: 'Choose one of the listed intervals' })
+  slotMinutes!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 43_200 })
+  @IsInt({ message: 'Enter a whole number' })
+  @Min(0)
+  @Max(43_200, { message: 'Use at most 30 days' })
+  minNoticeMinutes!: number;
+
+  @ApiProperty({ minimum: 1, maximum: 365 })
+  @IsInt({ message: 'Enter a whole number of days' })
+  @Min(1, { message: 'Use at least 1 day' })
+  @Max(365, { message: 'Use at most 365 days' })
+  maxAdvanceDays!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 43_200 })
+  @IsInt({ message: 'Enter a whole number' })
+  @Min(0)
+  @Max(43_200, { message: 'Use at most 30 days' })
+  changeNoticeMinutes!: number;
+
+  @ApiProperty({ description: 'False leaves online bookings waiting for staff to confirm them' })
+  @IsBoolean()
+  autoConfirm!: boolean;
+}
+
 class PublicBranchDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
@@ -102,6 +132,12 @@ class PublicStaffDto {
   @ApiProperty({ type: [String], format: 'uuid' }) serviceIds!: string[];
 }
 
+class PublicBookingRulesDto {
+  @ApiProperty() maxAdvanceDays!: number;
+  @ApiProperty() changeNoticeMinutes!: number;
+  @ApiProperty({ description: 'False means that the salon confirms each booking itself' }) autoConfirm!: boolean;
+}
+
 /** Everything the public may see. Internal fields must never be added here. */
 export class PublicSalonDto {
   @ApiProperty() name!: string;
@@ -112,9 +148,45 @@ export class PublicSalonDto {
   @ApiProperty({ type: [String] }) categories!: string[];
   @ApiProperty() timezone!: string;
   @ApiProperty() currency!: string;
+  @ApiProperty({ type: PublicBookingRulesDto }) booking!: PublicBookingRulesDto;
   @ApiProperty({ type: [PublicBranchDto] }) branches!: PublicBranchDto[];
   @ApiProperty({ type: [PublicServiceDto] }) services!: PublicServiceDto[];
   @ApiProperty({ type: [PublicStaffDto] }) staff!: PublicStaffDto[];
   @ApiProperty({ nullable: true, type: String }) logoUrl!: string | null;
   @ApiProperty({ type: [String] }) galleryUrls!: string[];
+}
+
+export class SalonSearchQuery extends PageQuery {
+  @ApiProperty({ required: false, maxLength: 80, description: 'Part of a salon or service name' })
+  @MayBeOmitted()
+  @Trim()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @ApiProperty({ required: false, maxLength: 80, description: 'Part of a city name' })
+  @MayBeOmitted()
+  @Trim()
+  @IsString()
+  @MaxLength(80)
+  city?: string;
+
+  @ApiProperty({ required: false, example: 'hair-salon' })
+  @MayBeOmitted()
+  @IsString()
+  @MaxLength(60)
+  category?: string;
+}
+
+export class SalonCardDto {
+  @ApiProperty() name!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty({ nullable: true, type: String }) description!: string | null;
+  @ApiProperty({ type: [String] }) categories!: string[];
+  @ApiProperty({ type: [String] }) cities!: string[];
+  @ApiProperty({ nullable: true, type: String }) logoUrl!: string | null;
+}
+
+export class SalonCardPageDto extends PageDto {
+  @ApiProperty({ type: [SalonCardDto] }) items!: SalonCardDto[];
 }

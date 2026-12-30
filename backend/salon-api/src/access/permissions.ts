@@ -21,6 +21,9 @@ export const ROLE_PERMISSIONS = {
     'employee:read',
     'employee:manage',
     'schedule:read-own',
+    'appointment:read',
+    'appointment:progress',
+    'appointment:manage',
   ],
   SALON_MANAGER: [
     'tenant:read',
@@ -32,8 +35,20 @@ export const ROLE_PERMISSIONS = {
     'employee:read',
     'employee:manage',
     'schedule:read-own',
+    'appointment:read',
+    'appointment:progress',
+    'appointment:manage',
   ],
-  EMPLOYEE: ['tenant:read', 'salon:read', 'branch:read', 'service:read', 'schedule:read-own'],
+  // Without appointment:manage, only the person's own appointments are included.
+  EMPLOYEE: [
+    'tenant:read',
+    'salon:read',
+    'branch:read',
+    'service:read',
+    'schedule:read-own',
+    'appointment:read',
+    'appointment:progress',
+  ],
 } as const satisfies Record<TenantRole, readonly string[]>;
 
 export type Permission = (typeof ROLE_PERMISSIONS)[TenantRole][number];

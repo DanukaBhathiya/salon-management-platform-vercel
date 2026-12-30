@@ -31,6 +31,14 @@ export function AccountPage() {
           </dd>
         </div>
       </dl>
+      <nav aria-label="Your account" className="flex flex-wrap gap-x-6">
+        <Link to="/account/bookings" className={`${linkClass} inline-flex min-h-11 items-center`}>
+          Your bookings
+        </Link>
+        <Link to="/account/details" className={`${linkClass} inline-flex min-h-11 items-center`}>
+          Edit your details
+        </Link>
+      </nav>
 
       {!user.emailVerified && (
         <section aria-label="Email confirmation" className="space-y-3 rounded-md border border-amber-700 bg-amber-50 p-4">

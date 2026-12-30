@@ -14,6 +14,15 @@ interface MemberPage {
 /** Routes that need no sign-in. A new public route must be added here deliberately. */
 const PUBLIC_ROUTES = [
   'post /invitations/preview',
+  'get /salon-categories',
+  'get /public/salons',
+  'get /public/salons/:id',
+  'get /public/salons/:id/availability',
+  'post /public/appointments',
+  'get /public/appointments/:id',
+  'get /public/appointments/:id/availability',
+  'post /public/appointments/:id/cancel',
+  'post /public/appointments/:id/reschedule',
   'get /health',
   'get /health/ready',
   'post /auth/register',
@@ -24,6 +33,8 @@ const PUBLIC_ROUTES = [
   'post /auth/forgot-password',
   'post /auth/reset-password',
 ];
+
+const ID = /[0-9a-f]{8}-[0-9a-f-]{27}/g;
 
 describe('tenant isolation and roles', () => {
   let t: TestApp;
@@ -58,7 +69,7 @@ describe('tenant isolation and roles', () => {
 
   // These two read the OpenAPI document, so they also cover endpoints added later.
   it('requires sign-in on every route that is not listed as public', async () => {
-    const isPublic = (r: { method: string; path: string }) => PUBLIC_ROUTES.includes(`${r.method} ${r.path}`);
+    const isPublic = (r: { method: string; path: string }) => PUBLIC_ROUTES.includes(`${r.method} ${r.path.replace(ID, ':id')}`);
     expect(routes.filter(isPublic)).toHaveLength(PUBLIC_ROUTES.length);
     for (const { method, path } of routes.filter((r) => !isPublic(r))) {
       const response = await t.http()[method](`/api/v1${path}`);

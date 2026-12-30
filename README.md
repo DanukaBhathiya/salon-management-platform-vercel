@@ -3,9 +3,10 @@
 Multi-tenant salon management and online booking SaaS. The product brief is
 [salon-management-platform-vercel-ai-agent-brief.md](salon-management-platform-vercel-ai-agent-brief.md).
 
-**Status:** Phase 2 (salon operations). An owner can add a business, set up its profile, photos,
-branches, opening hours, services and staff, invite managers and employees, preview it and mark it as
-published. Staff have working hours, breaks and leave. There is no public salon page or booking yet.
+**Status:** Phase 3 (appointments). Customers can find a published salon, book with or without an
+account, and cancel or move the booking. Owners, managers and employees work with appointments, staff,
+services and branches. Customers are not sent emails or messages about bookings yet, and there are no
+reviews.
 
 | Part | Location | Stack |
 |---|---|---|
@@ -62,11 +63,13 @@ docker compose --profile app down
 
 - **Port in use:** PostgreSQL uses 5434, Redis 6380, storage 5010, and mail 1026 and 8026. Change them in `docker-compose.yml` and `.env`.
 - **Port 3000 in use:** the containerized API and `npm run dev` both use it. Stop one of them.
-- **"Invalid environment configuration":** compare your `.env` with `.env.example`, which gained storage settings in Phase 2.
+- **"Invalid environment configuration":** compare your `.env` with `.env.example`, which gained storage settings in Phase 2 and
+  `BOOKING_LINK_SECRET` in Phase 3.
 - **Sign-in fails with "untrusted site":** Vite picked another port because 5173 was busy. Free it, or add the
   new address to `FRONTEND_ORIGIN` and `WEB_APP_URL`.
 - **Missing `generated/prisma`:** run `npm run prisma:generate`.
 - **npm "install scripts blocked" warning:** expected with npm 12. The project works without those scripts.
 
-See [docs/SECURITY.md](docs/SECURITY.md) for sign-in, roles and tenant isolation, and
+See [docs/SECURITY.md](docs/SECURITY.md) for sign-in, roles and tenant isolation,
+[docs/ADR](docs/ADR) for important decisions such as how double booking is prevented, and
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for hosting.

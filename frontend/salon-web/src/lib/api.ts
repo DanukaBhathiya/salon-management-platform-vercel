@@ -38,7 +38,8 @@ let accessToken: string | null = null;
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-async function send<T>(path: string, method: Method, body?: unknown, tenantId?: string): Promise<T> {
+/** Sends one request. Use "authorized" for signed-in ones. */
+export async function send<T>(path: string, method: Method, body?: unknown, tenantId?: string, extraHeaders?: Record<string, string>): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/api/v1${path}`, {
@@ -47,6 +48,7 @@ async function send<T>(path: string, method: Method, body?: unknown, tenantId?: 
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(tenantId ? { 'X-Tenant-Id': tenantId } : {}),
+        ...extraHeaders,
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

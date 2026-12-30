@@ -67,6 +67,9 @@ Files must therefore upload directly from the browser to storage.
 - [Storage](https://supabase.com/docs/guides/storage): set `STORAGE_URL` to `https://<project>.supabase.co/storage/v1` and
   `STORAGE_SECRET_KEY` to a secret key on the API and the worker. Leave `STORAGE_BROWSER_URL` unset.
   Run `npm run storage:setup` once per environment to create the buckets.
+- Phase 3 needs the [`btree_gist`](https://supabase.com/docs/guides/database/extensions) extension, which the migration enables.
+- Set `BOOKING_LINK_SECRET` to the same random value on the API and the worker. Changing it breaks the links of
+  earlier guest bookings.
 - Disable the Data API, because the browser must only use the NestJS API.
 
 ## Redis

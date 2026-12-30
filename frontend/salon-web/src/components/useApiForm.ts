@@ -22,12 +22,14 @@ export function useApiForm<T extends FieldValues>({ schema, defaultValues, onSub
       await onSubmit(values);
     } catch (error) {
       const known = error instanceof ApiError ? error : null;
+      let other: string | undefined;
       for (const { field, message } of known?.errors ?? []) {
         // "openingHours.0.opens" is shown on the "openingHours" control.
         const name = field.split('.')[0]!;
         if (name in values) form.setError(name as Path<T>, { message });
+        else other ??= message;
       }
-      form.setError('root', { message: known?.message ?? 'Something went wrong. Please try again.' });
+      form.setError('root', { message: other ?? known?.message ?? 'Something went wrong. Please try again.' });
     }
   });
   const submit = async (event: SyntheticEvent) => {
