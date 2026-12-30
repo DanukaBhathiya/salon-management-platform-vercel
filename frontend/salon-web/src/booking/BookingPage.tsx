@@ -13,12 +13,12 @@ export function GuestBookingPage() {
   const reference = useParams().reference!;
   const location = useLocation();
   const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
-  const justBooked = Boolean((location.state as { justBooked?: boolean } | null)?.justBooked);
+  const { justBooked, emailed } = (location.state ?? {}) as { justBooked?: boolean; emailed?: boolean };
   return (
     <BookingView key={reference} bookingKey={{ reference, token }}>
       {justBooked && (
         <p role="status" className="rounded-md border border-green-800 bg-green-50 p-3 text-green-900">
-          We have your booking. Save this page&rsquo;s address to see or change it later. Anyone with the address can do the same, so keep it private.
+          We have your booking.{emailed && ' We are also emailing you the details.'} Save this page&rsquo;s address to see or change it later. Anyone with the address can do the same, so keep it private.
         </p>
       )}
     </BookingView>

@@ -151,6 +151,7 @@ model Tenant {
   files             FileObject[]
   customers         Customer[]
   appointments      Appointment[]
+  notifications     Notification[]
 
   @@map("tenants")
 }
@@ -236,6 +237,8 @@ model Salon {
   changeNoticeMinutes Int     @default(120) @map("change_notice_minutes")
   /// False leaves online bookings PENDING until staff confirm them.
   autoConfirm         Boolean @default(true) @map("auto_confirm")
+  /// How long before the start customers are reminded. 0 sends no reminders.
+  reminderHours       Int     @default(24) @map("reminder_hours") @db.SmallInt
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -560,6 +563,8 @@ model Customer {
   /// In international format.
   phone     String?
   email     String?
+  /// Never shown to the customer.
+  note      String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -614,6 +619,8 @@ model Appointment {
   currency     String            @db.Char(3)
   totalPrice   Decimal           @map("total_price") @db.Decimal(12, 2)
   customerNote String?           @map("customer_note")
+  /// The customer agreed to be reminded.
+  sendReminder Boolean           @default(true) @map("send_reminder")
   /// Never shown to the customer.
   staffNote    String?           @map("staff_note")
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -625,6 +632,7 @@ model Appointment {
   customer Customer                   @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
   items    AppointmentItem[]
   history  AppointmentStatusHistory[]
+  notifications Notification[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, requestId])
@@ -681,4 +689,71 @@ model AppointmentStatusHistory {
   @@index([tenantId, appointmentId, createdAt])
   @@index([actorUserId])
   @@map("appointment_status_history")
+}
+
+enum NotificationEvent {
+  BOOKED
+  CONFIRMED
+  RESCHEDULED
+  CANCELLED
+  REMINDER
+}
+
+/// SMS can be added here once a provider is chosen.
+enum NotificationChannel {
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  /// No longer true when it was due, such as a reminder for a cancelled appointment.
+  SKIPPED
+  FAILED
+}
+
+/// Written in the same transaction as the change it is about, so it cannot be lost.
+/// Contact details are read from the appointment when sending, not copied here.
+model Notification {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId            String              @map("tenant_id") @db.Uuid
+  appointmentId       String              @map("appointment_id") @db.Uuid
+  event               NotificationEvent
+  channel             NotificationChannel
+  /// Stops the same message from being recorded twice.
+  dedupeKey           String              @unique @map("dedupe_key")
+  /// The start it is about. If the appointment has moved since, it is not sent.
+  appointmentStartsAt DateTime            @map("appointment_starts_at") @db.Timestamptz(3)
+  status              NotificationStatus  @default(PENDING)
+  /// When to send, or try again. Also moved ahead while a worker is sending.
+  nextAttemptAt       DateTime            @map("next_attempt_at") @db.Timestamptz(3)
+  attemptCount        Int                 @default(0) @map("attempt_count") @db.SmallInt
+  sentAt              DateTime?           @map("sent_at") @db.Timestamptz(3)
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  appointment Appointment           @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: Restrict)
+  attempts    NotificationAttempt[]
+
+  @@unique([tenantId, id])
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, appointmentId])
+  @@map("notifications")
+}
+
+model NotificationAttempt {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  notificationId    String   @map("notification_id") @db.Uuid
+  succeeded         Boolean
+  /// The provider's own ID for the message.
+  providerReference String?  @map("provider_reference")
+  /// An error code only. Provider messages can contain addresses.
+  errorCode         String?  @map("error_code")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  notification Notification @relation(fields: [tenantId, notificationId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, notificationId])
+  @@map("notification_attempts")
 }

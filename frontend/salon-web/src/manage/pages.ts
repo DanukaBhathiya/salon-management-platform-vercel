@@ -18,3 +18,7 @@ export { StaffFormPage } from './StaffFormPage';
 export { StaffPage } from './StaffPage';
 export { StaffSchedulePage } from './StaffSchedulePage';
 export { TeamPage } from './TeamPage';
+export { ActivityPage } from './ActivityPage';
+export { CustomerPage } from './CustomerPage';
+export { CustomersPage } from './CustomersPage';
+export { ReportsPage } from './ReportsPage';

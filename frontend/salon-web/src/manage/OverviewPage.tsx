@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { Button, ConfirmButton, FormError, linkClass, Page } from '../components/ui';
 import { canManage, type OnboardingStep } from './api';
+import { Dashboard } from './Dashboard';
 import { QueryState } from './QueryState';
 import { useBusiness, useBusinessMutation, useBusinessQuery } from './useBusiness';
 
@@ -19,6 +20,7 @@ export function OverviewPage() {
 
   return (
     <Page wide title="Overview">
+      {canManage(roles, 'staff') && <Dashboard />}
       <QueryState query={profile}>
         {({ onboarding, publishedAt }) => {
           const ready = onboarding.every((s) => s.done);

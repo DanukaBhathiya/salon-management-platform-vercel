@@ -2,7 +2,8 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
 import { addDays, startOfDate, toInstant, toLocalTime, weekdayOf } from '../common/time/zoned-time.js';
 import { Prisma } from '../generated/prisma/client.js';
-import type { AppointmentActor, AppointmentSource, AppointmentStatus } from '../generated/prisma/enums.js';
+import type { AppointmentActor, AppointmentSource, AppointmentStatus, NotificationEvent } from '../generated/prisma/enums.js';
+import { NotificationOutbox, type Queued } from '../notifications/notification-outbox.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
 import { candidateStarts, chooseLeastBusy, intersect, instantAt, isFree, type Length, merge, type Person, type Range, toRanges } from './availability.js';
@@ -35,6 +36,9 @@ export interface Actor {
   userId: string | null;
 }
 
+/** The other changes happen in the salon, so the customer already knows. */
+const EVENTS: Partial<Record<AppointmentStatus, NotificationEvent>> = { CONFIRMED: 'CONFIRMED', CANCELLED: 'CANCELLED' };
+
 export const slotUnavailable = () =>
   new ApiException(HttpStatus.CONFLICT, 'APPOINTMENT_SLOT_UNAVAILABLE', 'The selected time is no longer available. Choose another one.');
 
@@ -45,16 +49,25 @@ const isOverlap = (error: unknown): boolean =>
 /** Finds free time and writes appointments. Callers check who may do so. */
 @Injectable()
 export class BookingEngine {
-  constructor(private readonly prisma: PrismaService) {}
+  /** Messages recorded by a transaction that is still open. */
+  private readonly recorded = new WeakMap<Tx, Queued[]>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: NotificationOutbox,
+  ) {}
 
   /**
    * Bookings of one tenant run one after another. Schedules, services and other
    * bookings therefore cannot change between the check and the write.
    */
   async transaction<T>(tenantId: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+    const messages: Queued[] = [];
+    let result: T;
     try {
-      return await this.prisma.$transaction(
+      result = await this.prisma.$transaction(
         async (tx) => {
+          this.recorded.set(tx, messages);
           await lockTenant(tx, tenantId);
           return work(tx);
         },
@@ -64,6 +77,8 @@ export class BookingEngine {
       if (isOverlap(error)) throw slotUnavailable();
       throw error;
     }
+    await this.outbox.enqueue(messages);
+    return result;
   }
 
   /** Loads what is being booked. Price and duration only ever come from here. */
@@ -130,6 +145,7 @@ export class BookingEngine {
       requestId: string;
       customerId: string;
       contact: { fullName: string; phone: string | null; email: string | null };
+      sendReminder: boolean;
       customerNote?: string | null;
       staffNote?: string | null;
     },
@@ -153,6 +169,7 @@ export class BookingEngine {
         contactEmail: contact.email,
         currency,
         totalPrice: services.reduce((sum, s) => sum.add(s.price), new Prisma.Decimal(0)),
+        sendReminder: booking.sendReminder,
         customerNote: booking.customerNote,
         staffNote: booking.staffNote,
       },
@@ -170,7 +187,7 @@ export class BookingEngine {
         currency,
       })),
     });
-    await this.record(tx, { tenantId, appointmentId: id, fromStatus: null, toStatus: status, actor });
+    await this.record(tx, { tenantId, appointmentId: id, fromStatus: null, toStatus: status, actor }, 'BOOKED');
     return id;
   }
 
@@ -183,7 +200,7 @@ export class BookingEngine {
   ): Promise<void> {
     const { id, tenantId, status } = appointment;
     await tx.appointment.update({ where: { id }, data: { status: toStatus } });
-    await this.record(tx, { tenantId, appointmentId: id, fromStatus: status, toStatus, actor, reason });
+    await this.record(tx, { tenantId, appointmentId: id, fromStatus: status, toStatus, actor, reason }, EVENTS[toStatus]);
   }
 
   /** Keeps the agreed services, prices and duration. */
@@ -205,14 +222,22 @@ export class BookingEngine {
       toStatus,
       actor,
       previousStartsAt: appointment.startsAt,
-    });
+    }, 'RESCHEDULED');
   }
 
   private async record(
     tx: Tx,
     { actor, ...entry }: Omit<Prisma.AppointmentStatusHistoryUncheckedCreateInput, 'actor' | 'actorUserId'> & { actor: Actor },
+    event?: NotificationEvent,
   ): Promise<void> {
-    await tx.appointmentStatusHistory.create({ data: { ...entry, actor: actor.kind, actorUserId: actor.userId } });
+    const { id } = await tx.appointmentStatusHistory.create({
+      data: { ...entry, actor: actor.kind, actorUserId: actor.userId },
+      select: { id: true },
+    });
+    if (!event) return;
+    const { tenantId, appointmentId } = entry;
+    const messages = await this.outbox.record(tx, { tenantId, appointmentId, event, key: id });
+    this.recorded.get(tx)?.push(...messages);
   }
 
   private isBookable(rules: OnlineRules, local: string, at: number, now: number, timezone: string): boolean {

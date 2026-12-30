@@ -90,6 +90,18 @@ restrict the API itself, which connects as the table owner.
 
 See [ADR 3](ADR/0003-booking.md) for how double booking is prevented.
 
+## Customer records and messages
+
+- Owners and managers see customers. A manager limited to some branches sees only people who booked there,
+  and only those appointments. Employees see names on their own appointments, and no contact details.
+- Notes about customers are never shown to the customer or copied to the audit log.
+- Queue jobs hold a notification ID only. The address is read when sending. Attempts store an error code,
+  not the provider's message, which can contain addresses.
+- A guest's email holds their secret booking link, so anyone who can read that email can change the booking.
+- Someone can enter another person's email address when booking. That person then gets the messages for that
+  booking, which say how to cancel it. Rate limits restrict this.
+- Reminders are optional for each booking. The other messages are about the booking itself.
+
 ## Invitations
 
 - Only an owner can invite, and only as manager or employee. An owner role is given to an existing member.
@@ -114,6 +126,7 @@ The storage secret key stays on the server. Published images can be opened by an
 - Request logs hold the method, path, status, duration, and user and tenant IDs. They leave out query
   strings, headers and bodies.
 - The reason for a staff member's leave is not copied to the audit log.
+- Owners can read their business's audit log. Customers' own changes to bookings are in the appointment's history instead.
 - `audit_logs` is append only, enforced by a database trigger.
 
 ## Known gaps

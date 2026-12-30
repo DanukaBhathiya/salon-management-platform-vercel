@@ -18,6 +18,10 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 type ManagePages = typeof import('./manage/pages');
 const managePage = (name: keyof ManagePages) => lazy(async () => ({ default: (await import('./manage/pages'))[name] }));
+const ActivityPage = managePage('ActivityPage');
+const CustomerPage = managePage('CustomerPage');
+const CustomersPage = managePage('CustomersPage');
+const ReportsPage = managePage('ReportsPage');
 const AppointmentPage = managePage('AppointmentPage');
 const AppointmentsPage = managePage('AppointmentsPage');
 const BookingSettingsPage = managePage('BookingSettingsPage');
@@ -105,6 +109,10 @@ export function App() {
           <Route path="appointments/new" element={<NewAppointmentPage />} />
           <Route path="appointments/settings" element={<BookingSettingsPage />} />
           <Route path="appointments/:id" element={<AppointmentPage />} />
+          <Route path="customers" element={<CustomersPage />} />
+          <Route path="customers/:id" element={<CustomerPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="activity" element={<ActivityPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="branches" element={<BranchesPage />} />
           <Route path="branches/new" element={<BranchFormPage />} />

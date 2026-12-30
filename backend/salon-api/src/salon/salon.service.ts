@@ -3,6 +3,7 @@ import type { TenantContext } from '../access/access.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { toBranchDto } from '../branches/branches.service.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
+import { escapeLike } from '../common/text.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -20,10 +21,8 @@ const BOOKING_SETTINGS = {
   maxAdvanceDays: true,
   changeNoticeMinutes: true,
   autoConfirm: true,
+  reminderHours: true,
 } as const;
-
-/** Prisma passes these through as wildcards. */
-const escapeLike = (text: string): string => text.replace(/[\\%_]/g, '\\$&');
 
 @Injectable()
 export class SalonService {

@@ -7,8 +7,11 @@ import { WorkerEnv } from './config/env.js';
 import { AccountMailProcessor } from './mail/account-mail.processor.js';
 import { FileCleanupProcessor } from './media/file-cleanup.processor.js';
 import { MailSender, SmtpMailSender } from './mail/mail-sender.js';
+import { NotificationDelivery } from './notifications/notification-delivery.js';
+import { NotificationOutboxModule } from './notifications/notification-outbox.module.js';
+import { NotificationProcessor } from './notifications/notification.processor.js';
 import { PrismaModule } from './prisma/prisma.module.js';
-import { ACCOUNT_MAIL_QUEUE, FILE_CLEANUP_QUEUE, SYSTEM_QUEUE } from './queue/queue.constants.js';
+import { ACCOUNT_MAIL_QUEUE, FILE_CLEANUP_QUEUE, NOTIFICATION_QUEUE, SYSTEM_QUEUE } from './queue/queue.constants.js';
 import { SystemProcessor } from './queue/system.processor.js';
 import { StorageModule } from './storage/storage.module.js';
 
@@ -18,6 +21,7 @@ import { StorageModule } from './storage/storage.module.js';
     appConfig(WorkerEnv),
     PrismaModule,
     StorageModule,
+    NotificationOutboxModule,
     BullModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<WorkerEnv, true>): Pick<QueueOptions, 'connection'> => ({
@@ -25,8 +29,8 @@ import { StorageModule } from './storage/storage.module.js';
         connection: { url: config.get<string>('REDIS_URL'), maxRetriesPerRequest: null },
       }),
     }),
-    BullModule.registerQueue({ name: SYSTEM_QUEUE }, { name: ACCOUNT_MAIL_QUEUE }, { name: FILE_CLEANUP_QUEUE }),
+    BullModule.registerQueue({ name: SYSTEM_QUEUE }, { name: ACCOUNT_MAIL_QUEUE }, { name: FILE_CLEANUP_QUEUE }, { name: NOTIFICATION_QUEUE }),
   ],
-  providers: [SystemProcessor, AccountMailProcessor, FileCleanupProcessor, { provide: MailSender, useClass: SmtpMailSender }],
+  providers: [NotificationDelivery, NotificationProcessor, SystemProcessor, AccountMailProcessor, FileCleanupProcessor, { provide: MailSender, useClass: SmtpMailSender }],
 })
 export class WorkerModule {}

@@ -13,6 +13,7 @@ import { InvitationsModule } from './invitations/invitations.module.js';
 import { MembersModule } from './members/members.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { SalonModule } from './salon/salon.module.js';
 import { ServicesModule } from './services/services.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -41,6 +42,7 @@ import { TenantsModule } from './tenants/tenants.module.js';
     BranchesModule,
     ServicesModule,
     AppointmentsModule,
+    ReportsModule,
     HealthModule,
   ],
 })

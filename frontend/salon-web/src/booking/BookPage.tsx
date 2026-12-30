@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
 import { useSession } from '../auth/session';
-import { Button, Field, FormError, linkClass, Page, TextArea } from '../components/ui';
+import { Button, Checkbox, Field, FormError, linkClass, Page, TextArea } from '../components/ui';
 import { useApiForm } from '../components/useApiForm';
 import { ApiError } from '../lib/api';
 import { QueryState } from '../manage/QueryState';
@@ -66,6 +66,7 @@ const schema = z.object({
   phone: z.string().trim().min(1, 'Enter your phone number'),
   email: z.union([z.literal(''), z.email('Enter a valid email address')]),
   note: z.string().max(500, 'Use at most 500 characters'),
+  sendReminder: z.boolean(),
 });
 
 type DetailsProps = { salon: PublicSalon; choices: ReturnType<typeof firstChoices>; onTaken: (message: string) => void };
@@ -88,9 +89,9 @@ function DetailsForm({ salon, choices, onTaken, known, signedIn }: DetailsProps 
   const client = useQueryClient();
   // The same for every attempt, so that a retry after a lost answer cannot book twice.
   const [requestId] = useState(() => crypto.randomUUID());
-  const { formProps, formError, field, submitting } = useApiForm({
+  const { form, formProps, formError, field, submitting } = useApiForm({
     schema,
-    defaultValues: { ...known, note: '' },
+    defaultValues: { ...known, note: '', sendReminder: true },
     onSubmit: async (values) => {
       const { branchId, serviceIds, employeeId, startsAt } = choices;
       try {
@@ -98,7 +99,7 @@ function DetailsForm({ salon, choices, onTaken, known, signedIn }: DetailsProps 
           { salonSlug: salon.slug, branchId, serviceIds, employeeId: employeeId || null, startsAt, requestId, ...values },
           signedIn,
         );
-        await navigate(`/bookings/${booking.reference}#token=${booking.token}`, { state: { justBooked: true } });
+        await navigate(`/bookings/${booking.reference}#token=${booking.token}`, { state: { justBooked: true, emailed: Boolean(values.email) } });
       } catch (error) {
         if (!(error instanceof ApiError) || error.code !== 'APPOINTMENT_SLOT_UNAVAILABLE') throw error;
         await client.invalidateQueries({ queryKey: ['slots'] });
@@ -121,7 +122,8 @@ function DetailsForm({ salon, choices, onTaken, known, signedIn }: DetailsProps 
       )}
       <Field label="Name" autoComplete="name" {...field('fullName')} />
       <Field label="Phone number" type="tel" autoComplete="tel" {...field('phone')} />
-      <Field label="Email (optional)" type="email" autoComplete="email" {...field('email')} />
+      <Field label="Email (optional)" type="email" autoComplete="email" hint="We send the confirmation and any changes here." {...field('email')} />
+      <Checkbox label="Email me a reminder too" {...form.register('sendReminder')} />
       <TextArea label="Note for the salon (optional)" rows={3} {...field('note')} />
       <p className="text-slate-900">
         {formatWhen(choices.startsAt)} ({salon.timezone} time)
