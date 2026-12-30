@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AppointmentsModule } from './appointments/appointments.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { appConfig } from './config/config.module.js';
@@ -39,6 +40,7 @@ import { TenantsModule } from './tenants/tenants.module.js';
     SalonModule,
     BranchesModule,
     ServicesModule,
+    AppointmentsModule,
     HealthModule,
   ],
 })

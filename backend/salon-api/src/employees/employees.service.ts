@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TenantContext } from '../access/access.types.js';
 import { assertMayChange, linkedToVisibleBranch } from '../access/branch-scope.js';
+import { assertNoUpcoming } from '../appointments/upcoming.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { PageQuery } from '../common/api/pagination.js';
 import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
@@ -101,6 +102,7 @@ export class EmployeesService {
     await this.prisma.$transaction(async (tx) => {
       await lockTenant(tx, tenantId);
       const { membershipId } = await findEditableEmployee(tx, tenant, id);
+      await assertNoUpcoming(tx, { tenantId, employeeId: id }, 'Move or cancel the upcoming appointments of this person first.');
       if (membershipId) {
         await tx.tenantMembership.updateMany({
           where: { id: membershipId, tenantId, roles: { every: { role: 'EMPLOYEE' } } },

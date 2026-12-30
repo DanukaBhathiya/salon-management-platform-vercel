@@ -7,12 +7,23 @@ import { Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
-import type { OnboardingStepDto, PublicSalonDto, SalonCategoryDto, SalonProfileDto, UpdateSalonDto } from './salon.dto.js';
+import type { BookingSettingsDto, OnboardingStepDto, PublicSalonDto, SalonCardPageDto, SalonCategoryDto, SalonProfileDto, SalonSearchQuery, UpdateSalonDto } from './salon.dto.js';
 
 const SALON_IMAGES = {
   where: { status: 'READY', purpose: { in: ['SALON_LOGO', 'SALON_GALLERY'] } },
   orderBy: { createdAt: 'asc' },
 } satisfies Prisma.Tenant$filesArgs;
+
+const BOOKING_SETTINGS = {
+  slotMinutes: true,
+  minNoticeMinutes: true,
+  maxAdvanceDays: true,
+  changeNoticeMinutes: true,
+  autoConfirm: true,
+} as const;
+
+/** Prisma passes these through as wildcards. */
+const escapeLike = (text: string): string => text.replace(/[\\%_]/g, '\\$&');
 
 @Injectable()
 export class SalonService {
@@ -72,8 +83,96 @@ export class SalonService {
     });
   }
 
+  bookingSettings({ tenantId }: TenantContext): Promise<BookingSettingsDto> {
+    return this.prisma.salon.findUniqueOrThrow({ where: { tenantId }, select: BOOKING_SETTINGS });
+  }
+
+  updateBookingSettings({ tenantId }: TenantContext, actorUserId: string, dto: BookingSettingsDto): Promise<BookingSettingsDto> {
+    return this.prisma.$transaction(async (tx) => {
+      // Bookings being made now use either the old rules or the new ones, not a mix.
+      await lockTenant(tx, tenantId);
+      const saved = await tx.salon.update({ where: { tenantId }, data: { ...dto }, select: BOOKING_SETTINGS });
+      await this.audit.record(tx, {
+        action: 'salon.booking_settings_updated',
+        tenantId,
+        actorUserId,
+        targetType: 'tenant',
+        targetId: tenantId,
+        metadata: { ...saved },
+      });
+      return saved;
+    });
+  }
+
+  async search({ q, city, category, page, pageSize }: SalonSearchQuery): Promise<SalonCardPageDto> {
+    const contains = (text: string) => ({ contains: escapeLike(text), mode: 'insensitive' }) as const;
+    const where: Prisma.SalonWhereInput = {
+      publishedAt: { not: null },
+      ...(category ? { categories: { some: { categoryCode: category } } } : {}),
+      tenant: {
+        status: 'ACTIVE',
+        ...(city ? { branches: { some: { status: 'ACTIVE', city: contains(city) } } } : {}),
+        ...(q
+          ? {
+              OR: [
+                { name: contains(q) },
+                {
+                  services: {
+                    some: { name: contains(q), status: 'ACTIVE', isPublic: true, branches: { some: { branch: { status: 'ACTIVE' } } } },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.salon.findMany({
+        where,
+        select: {
+          slug: true,
+          description: true,
+          categories: { select: { category: { select: { name: true } } }, orderBy: { category: { sortOrder: 'asc' } } },
+          tenant: {
+            select: {
+              name: true,
+              branches: { where: { status: 'ACTIVE' }, select: { city: true }, orderBy: { createdAt: 'asc' } },
+              files: { where: { status: 'READY', purpose: 'SALON_LOGO' } },
+            },
+          },
+        },
+        orderBy: [{ tenant: { name: 'asc' } }, { slug: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.salon.count({ where }),
+    ]);
+    const items = rows.map(({ slug, description, categories, tenant }) => ({
+      name: tenant.name,
+      slug,
+      description,
+      categories: categories.map((c) => c.category.name),
+      cities: [...new Set(tenant.branches.map((b) => b.city))],
+      logoUrl: tenant.files[0] ? this.media.urlOf(tenant.files[0]) : null,
+    }));
+    return { items, page, pageSize, total };
+  }
+
+  async published(slug: string): Promise<PublicSalonDto> {
+    const salon = await this.prisma.salon.findFirst({
+      where: { slug, publishedAt: { not: null }, tenant: { status: 'ACTIVE' } },
+      select: { tenantId: true },
+    });
+    if (!salon) throw new ApiException(HttpStatus.NOT_FOUND, 'SALON_NOT_FOUND', 'The salon was not found.');
+    return this.publicView(salon.tenantId);
+  }
+
   /** What customers would see, whether or not the profile is published yet. */
-  async preview({ tenantId }: TenantContext): Promise<PublicSalonDto> {
+  preview({ tenantId }: TenantContext): Promise<PublicSalonDto> {
+    return this.publicView(tenantId);
+  }
+
+  private async publicView(tenantId: string): Promise<PublicSalonDto> {
     const { salon, branches, services, employees, files, ...tenant } = await this.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: {
@@ -115,6 +214,11 @@ export class SalonService {
       phone: salon.phone,
       email: salon.email,
       categories: salon.categories.map((c) => c.category.name),
+      booking: {
+        maxAdvanceDays: salon.maxAdvanceDays,
+        changeNoticeMinutes: salon.changeNoticeMinutes,
+        autoConfirm: salon.autoConfirm,
+      },
       branches: branches.map((branch) => {
         const { id, name, address, city, phone, openingHours } = toBranchDto(branch);
         return { id, name, address, city, phone, openingHours };

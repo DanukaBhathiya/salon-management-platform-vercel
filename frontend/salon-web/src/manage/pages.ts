@@ -1,0 +1,20 @@
+/** Loaded on demand, so that customers do not download the management screens. */
+export { AppointmentPage } from './AppointmentPage';
+export { AppointmentsPage } from './AppointmentsPage';
+export { BookingSettingsPage } from './BookingSettingsPage';
+export { BranchesPage } from './BranchesPage';
+export { BranchFormPage } from './BranchFormPage';
+export { CategoriesPage } from './CategoriesPage';
+export { ManageLayout } from './ManageLayout';
+export { NewAppointmentPage } from './NewAppointmentPage';
+export { NewBusinessPage } from './NewBusinessPage';
+export { OverviewPage } from './OverviewPage';
+export { PreviewPage } from './PreviewPage';
+export { ProfilePage } from './ProfilePage';
+export { ServiceFormPage } from './ServiceFormPage';
+export { ServicesPage } from './ServicesPage';
+export { MySchedulePage } from './MySchedulePage';
+export { StaffFormPage } from './StaffFormPage';
+export { StaffPage } from './StaffPage';
+export { StaffSchedulePage } from './StaffSchedulePage';
+export { TeamPage } from './TeamPage';

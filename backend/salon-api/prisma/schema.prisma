@@ -65,15 +65,19 @@ model User {
   passwordHash    String        @map("password_hash")
   fullName        String        @map("full_name")
   status          UserStatus    @default(ACTIVE)
+  /// Fills in booking forms. In international format.
+  phone           String?
   platformRole    PlatformRole? @map("platform_role")
   emailVerifiedAt DateTime?     @map("email_verified_at") @db.Timestamptz(3)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships  TenantMembership[]
-  sessions     Session[]
-  actionTokens ActionToken[]
-  auditLogs    AuditLog[]
+  memberships   TenantMembership[]
+  sessions      Session[]
+  actionTokens  ActionToken[]
+  auditLogs     AuditLog[]
+  customers     Customer[]
+  statusChanges AppointmentStatusHistory[]
 
   @@map("users")
 }
@@ -145,6 +149,8 @@ model Tenant {
   employees         Employee[]
   invitations       Invitation[]
   files             FileObject[]
+  customers         Customer[]
+  appointments      Appointment[]
 
   @@map("tenants")
 }
@@ -221,8 +227,18 @@ model Salon {
   email       String?
   /// Null while the profile is not public.
   publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Rules for online booking. Staff are not bound by them.
+  slotMinutes         Int     @default(15) @map("slot_minutes") @db.SmallInt
+  minNoticeMinutes    Int     @default(60) @map("min_notice_minutes")
+  maxAdvanceDays      Int     @default(60) @map("max_advance_days") @db.SmallInt
+  /// How long before the start a customer can still cancel or move a booking.
+  changeNoticeMinutes Int     @default(120) @map("change_notice_minutes")
+  /// False leaves online bookings PENDING until staff confirm them.
+  autoConfirm         Boolean @default(true) @map("auto_confirm")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   categories SalonCategoryLink[]
@@ -272,6 +288,7 @@ model Branch {
   services     ServiceBranch[]
   employees    EmployeeBranch[]
   members      MembershipBranch[]
+  appointments Appointment[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -325,10 +342,11 @@ model Service {
   createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  category  ServiceCategory?  @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
-  branches  ServiceBranch[]
-  employees EmployeeService[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  category         ServiceCategory?  @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
+  branches         ServiceBranch[]
+  employees        EmployeeService[]
+  appointmentItems AppointmentItem[]
 
   @@unique([tenantId, id])
   @@index([tenantId, categoryId])
@@ -377,13 +395,14 @@ model Employee {
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  membership  TenantMembership? @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Restrict)
-  branches    EmployeeBranch[]
-  services    EmployeeService[]
-  leaves      EmployeeLeave[]
-  invitations Invitation[]
-  files       FileObject[]
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  membership   TenantMembership? @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Restrict)
+  branches     EmployeeBranch[]
+  services     EmployeeService[]
+  leaves       EmployeeLeave[]
+  invitations  Invitation[]
+  files        FileObject[]
+  appointments Appointment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, membershipId])
@@ -529,4 +548,137 @@ model FileObject {
   @@index([tenantId, employeeId])
   @@index([createdAt])
   @@map("file_objects")
+}
+
+/// A person as one salon knows them. Never shared between tenants.
+model Customer {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  /// Set when the person booked while signed in.
+  userId    String?  @map("user_id") @db.Uuid
+  fullName  String   @map("full_name")
+  /// In international format.
+  phone     String?
+  email     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  appointments Appointment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId])
+  @@index([tenantId, phone])
+  @@index([userId])
+  @@map("customers")
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentSource {
+  ONLINE
+  STAFF
+}
+
+/// A constraint in the migration stops one person's active appointments from overlapping.
+model Appointment {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String            @map("tenant_id") @db.Uuid
+  branchId     String            @map("branch_id") @db.Uuid
+  employeeId   String            @map("employee_id") @db.Uuid
+  customerId   String            @map("customer_id") @db.Uuid
+  /// Random, for people to read out. It gives no access by itself.
+  reference    String            @unique
+  /// Chosen by the client, so that sending a booking twice creates it once.
+  requestId    String?           @map("request_id") @db.Uuid
+  status       AppointmentStatus
+  source       AppointmentSource
+  startsAt     DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime          @map("ends_at") @db.Timestamptz(3)
+  /// The appointment with the buffer time around it.
+  blockedFrom  DateTime          @map("blocked_from") @db.Timestamptz(3)
+  blockedUntil DateTime          @map("blocked_until") @db.Timestamptz(3)
+  /// Contact details as given for this booking.
+  contactName  String            @map("contact_name")
+  contactPhone String?           @map("contact_phone")
+  contactEmail String?           @map("contact_email")
+  currency     String            @db.Char(3)
+  totalPrice   Decimal           @map("total_price") @db.Decimal(12, 2)
+  customerNote String?           @map("customer_note")
+  /// Never shown to the customer.
+  staffNote    String?           @map("staff_note")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant   Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch   Branch                     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  employee Employee                   @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  customer Customer                   @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  items    AppointmentItem[]
+  history  AppointmentStatusHistory[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, requestId])
+  @@index([tenantId, startsAt])
+  @@index([tenantId, branchId, startsAt])
+  @@index([tenantId, employeeId, startsAt])
+  @@index([tenantId, customerId, startsAt])
+  @@map("appointments")
+}
+
+/// Copied from the service when booked, so later edits do not change past bookings.
+model AppointmentItem {
+  id              String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String  @map("tenant_id") @db.Uuid
+  appointmentId   String  @map("appointment_id") @db.Uuid
+  serviceId       String  @map("service_id") @db.Uuid
+  position        Int     @db.SmallInt
+  serviceName     String  @map("service_name")
+  durationMinutes Int     @map("duration_minutes") @db.SmallInt
+  price           Decimal @db.Decimal(12, 2)
+  currency        String  @db.Char(3)
+
+  appointment Appointment @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: Restrict)
+  service     Service     @relation(fields: [tenantId, serviceId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([appointmentId, position])
+  @@index([tenantId, serviceId])
+  @@map("appointment_items")
+}
+
+enum AppointmentActor {
+  CUSTOMER
+  STAFF
+}
+
+/// Every change of status or time.
+model AppointmentStatusHistory {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String             @map("tenant_id") @db.Uuid
+  appointmentId    String             @map("appointment_id") @db.Uuid
+  fromStatus       AppointmentStatus? @map("from_status")
+  toStatus         AppointmentStatus  @map("to_status")
+  /// Set when the appointment was moved.
+  previousStartsAt DateTime?          @map("previous_starts_at") @db.Timestamptz(3)
+  actor            AppointmentActor
+  /// Null for guests.
+  actorUserId      String?            @map("actor_user_id") @db.Uuid
+  reason           String?
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: Restrict)
+  actorUser   User?       @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, appointmentId, createdAt])
+  @@index([actorUserId])
+  @@map("appointment_status_history")
 }

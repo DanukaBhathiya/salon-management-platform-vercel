@@ -7,11 +7,14 @@ import type { Permission } from './permissions.js';
 export const ACCESS = 'access';
 export const TENANT_HEADER = 'X-Tenant-Id';
 
-export type AccessRule = { kind: 'public' } | { kind: 'user' } | { kind: 'tenant'; permission: Permission };
+export type AccessRule = { kind: 'public' } | { kind: 'visitor' } | { kind: 'user' } | { kind: 'tenant'; permission: Permission };
 const access = (rule: AccessRule) => SetMetadata(ACCESS, rule);
 
 /** Anyone may call this. */
 export const Public = () => access({ kind: 'public' });
+
+/** Anyone may call this. Someone who is signed in is recognized. */
+export const PublicOrSignedIn = () => applyDecorators(access({ kind: 'visitor' }), ApiBearerAuth());
 
 /** Any signed-in user may call this. It must only touch that user's own data. */
 export const SignedIn = () => applyDecorators(access({ kind: 'user' }), ApiBearerAuth());
@@ -33,4 +36,8 @@ const fromRequest = <K extends 'auth' | 'tenant'>(key: K) =>
 
 export const CurrentAuth = fromRequest('auth') as () => ParameterDecorator;
 export const CurrentTenant = fromRequest('tenant') as () => ParameterDecorator;
+/** Null for a visitor. */
+export const VisitorAuth = createParamDecorator(
+  (_: unknown, context: ExecutionContext): AuthContext | null => context.switchToHttp().getRequest<Request>().auth ?? null,
+);
 export type { AuthContext, TenantContext };

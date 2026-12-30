@@ -28,13 +28,13 @@ limited by rate limiting. Sign-in and password reset do not reveal it.
 2. `AccessGuard` loads the user's active membership of that tenant, and creates the `TenantContext`.
 3. Services take the `TenantContext` and include its `tenantId` in every query.
 
-Branches, services, staff, schedules, invitations and files are linked by `(tenant_id, id)` pairs, so PostgreSQL also refuses a
+Branches, services, staff, schedules, invitations, files, customers and appointments are linked by `(tenant_id, id)` pairs, so PostgreSQL also refuses a
 link between two tenants, even if a service forgets to check.
 
 A tenant that does not exist and one you do not belong to give the same answer. A record in another
 tenant gives `404`.
 
-**Adding an endpoint:** give it `@Public()`, `@SignedIn()` or `@RequirePermission(...)`. A route with
+**Adding an endpoint:** give it `@Public()`, `@PublicOrSignedIn()`, `@SignedIn()` or `@RequirePermission(...)`. A route with
 none of them is refused. The isolation tests read the OpenAPI document, so they check new routes
 automatically, but add a test for access by record ID.
 
@@ -57,6 +57,8 @@ restrict the API itself, which connects as the table owner.
 | `service:manage` | Yes | Yes | No |
 | `employee:read`, `employee:manage` | Yes | Yes | No |
 | `schedule:read-own` | Yes | Yes | Yes |
+| `appointment:read`, `appointment:progress` | Yes | Yes | Own appointments |
+| `appointment:manage` | Yes | Yes | No |
 
 - The matrix is defined in `backend/salon-api/src/access/permissions.ts` and tested.
 - A business always keeps at least one owner.
@@ -71,6 +73,22 @@ restrict the API itself, which connects as the table owner.
   whose branches are all theirs. Service categories belong to the whole business, so they cannot edit them.
 - If every allowed branch is removed, the manager sees none, not all.
 - Making a staff member inactive blocks an employee-only login immediately. Removing them ends it.
+
+## Bookings
+
+- **Public endpoints** show published salons of active businesses only, and only fields meant for the
+  public. They are limited per IP address.
+- **Prices, durations, status and tenant** always come from the server. A request containing them is refused.
+- **Guests** open their booking with a secret link. The reference alone gives no access, and a wrong
+  reference and a wrong secret give the same answer. The secret is computed from `BOOKING_LINK_SECRET`,
+  not stored, and is sent in a header, never in a logged address. Anyone holding the link can cancel or move the booking.
+- **Signed-in customers** can open only their own bookings. A guest who types someone else's phone number
+  does not get linked to that person's customer record.
+- **Employees** see the customer's name for their own appointments, but not the phone number or email.
+- **Staff notes** are never sent to customers.
+- `appointment_status_history` records every change with its actor, and is append only.
+
+See [ADR 3](ADR/0003-booking.md) for how double booking is prevented.
 
 ## Invitations
 
@@ -100,6 +118,7 @@ The storage secret key stays on the server. Published images can be opened by an
 
 ## Known gaps
 
+- Guests are not asked to prove that a phone number is theirs, so false bookings are limited only by rate limits.
 - No multi-factor sign-in, and no check against leaked passwords.
 - Expired sessions and tokens are not deleted yet.
 - CI checks dependencies for vulnerabilities, but does not scan the container image.

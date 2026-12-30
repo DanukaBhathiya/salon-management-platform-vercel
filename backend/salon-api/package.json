@@ -39,6 +39,7 @@
     "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
     "jose": "^6.3.1",
+    "libphonenumber-js": "^1.13.19",
     "nodemailer": "^11.1.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -67,6 +68,7 @@
   },
   "overrides": {
     "mysql2": "^3.24.7",
-    "effect": "^3.22.1"
+    "effect": "^3.22.1",
+    "minimatch": "^11.0.25"
   }
 }

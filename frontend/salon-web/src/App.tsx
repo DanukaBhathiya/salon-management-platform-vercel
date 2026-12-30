@@ -1,21 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import { RequireSession } from './auth/RequireSession';
-import { BranchesPage } from './manage/BranchesPage';
-import { BranchFormPage } from './manage/BranchFormPage';
-import { CategoriesPage } from './manage/CategoriesPage';
-import { ManageLayout } from './manage/ManageLayout';
-import { NewBusinessPage } from './manage/NewBusinessPage';
-import { OverviewPage } from './manage/OverviewPage';
-import { PreviewPage } from './manage/PreviewPage';
-import { ProfilePage } from './manage/ProfilePage';
-import { ServiceFormPage } from './manage/ServiceFormPage';
-import { ServicesPage } from './manage/ServicesPage';
-import { MySchedulePage } from './manage/MySchedulePage';
-import { StaffFormPage } from './manage/StaffFormPage';
-import { StaffPage } from './manage/StaffPage';
-import { StaffSchedulePage } from './manage/StaffSchedulePage';
-import { TeamPage } from './manage/TeamPage';
+import { BookPage } from './booking/BookPage';
+import { GuestBookingPage, MyBookingPage } from './booking/BookingPage';
+import { MyBookingsPage } from './booking/MyBookingsPage';
+import { SalonPage } from './booking/SalonPage';
 import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
+import { AccountDetailsPage } from './pages/AccountDetailsPage';
 import { AccountPage } from './pages/AccountPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
@@ -25,58 +16,113 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
+type ManagePages = typeof import('./manage/pages');
+const managePage = (name: keyof ManagePages) => lazy(async () => ({ default: (await import('./manage/pages'))[name] }));
+const AppointmentPage = managePage('AppointmentPage');
+const AppointmentsPage = managePage('AppointmentsPage');
+const BookingSettingsPage = managePage('BookingSettingsPage');
+const BranchesPage = managePage('BranchesPage');
+const BranchFormPage = managePage('BranchFormPage');
+const CategoriesPage = managePage('CategoriesPage');
+const ManageLayout = managePage('ManageLayout');
+const NewAppointmentPage = managePage('NewAppointmentPage');
+const NewBusinessPage = managePage('NewBusinessPage');
+const OverviewPage = managePage('OverviewPage');
+const PreviewPage = managePage('PreviewPage');
+const ProfilePage = managePage('ProfilePage');
+const ServiceFormPage = managePage('ServiceFormPage');
+const ServicesPage = managePage('ServicesPage');
+const MySchedulePage = managePage('MySchedulePage');
+const StaffFormPage = managePage('StaffFormPage');
+const StaffPage = managePage('StaffPage');
+const StaffSchedulePage = managePage('StaffSchedulePage');
+const TeamPage = managePage('TeamPage');
+
 export function App() {
   return (
-    <Routes>
-      <Route index element={<HomePage />} />
-      <Route path="login" element={<LoginPage />} />
-      <Route path="register" element={<RegisterPage />} />
-      <Route path="forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="reset-password" element={<ResetPasswordPage />} />
-      <Route path="verify-email" element={<VerifyEmailPage />} />
-      <Route path="accept-invitation" element={<AcceptInvitationPage />} />
-      <Route
-        path="account"
-        element={
-          <RequireSession>
-            <AccountPage />
-          </RequireSession>
-        }
-      />
-      <Route
-        path="businesses/new"
-        element={
-          <RequireSession>
-            <NewBusinessPage />
-          </RequireSession>
-        }
-      />
-      <Route
-        path="manage/:tenantId"
-        element={
-          <RequireSession>
-            <ManageLayout />
-          </RequireSession>
-        }
-      >
-        <Route index element={<OverviewPage />} />
-        <Route path="profile" element={<ProfilePage />} />
-        <Route path="branches" element={<BranchesPage />} />
-        <Route path="branches/new" element={<BranchFormPage />} />
-        <Route path="branches/:id" element={<BranchFormPage />} />
-        <Route path="services" element={<ServicesPage />} />
-        <Route path="services/new" element={<ServiceFormPage />} />
-        <Route path="services/categories" element={<CategoriesPage />} />
-        <Route path="services/:id" element={<ServiceFormPage />} />
-        <Route path="staff" element={<StaffPage />} />
-        <Route path="staff/new" element={<StaffFormPage />} />
-        <Route path="staff/:id" element={<StaffFormPage />} />
-        <Route path="staff/:id/schedule" element={<StaffSchedulePage />} />
-        <Route path="team" element={<TeamPage />} />
-        <Route path="my-schedule" element={<MySchedulePage />} />
-        <Route path="preview" element={<PreviewPage />} />
-      </Route>
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    <Suspense fallback={<p role="status">Loading…</p>}>
+      <Routes>
+        <Route index element={<HomePage />} />
+        <Route path="salons/:slug" element={<SalonPage />} />
+        <Route path="salons/:slug/book" element={<BookPage />} />
+        <Route path="bookings/:reference" element={<GuestBookingPage />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
+        <Route path="accept-invitation" element={<AcceptInvitationPage />} />
+        <Route
+          path="account/details"
+          element={
+            <RequireSession>
+              <AccountDetailsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="account/bookings"
+          element={
+            <RequireSession>
+              <MyBookingsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="account/bookings/:id"
+          element={
+            <RequireSession>
+              <MyBookingPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="account"
+          element={
+            <RequireSession>
+              <AccountPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="businesses/new"
+          element={
+            <RequireSession>
+              <NewBusinessPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="manage/:tenantId"
+          element={
+            <RequireSession>
+              <ManageLayout />
+            </RequireSession>
+          }
+        >
+          <Route index element={<OverviewPage />} />
+          <Route path="appointments" element={<AppointmentsPage />} />
+          <Route path="appointments/new" element={<NewAppointmentPage />} />
+          <Route path="appointments/settings" element={<BookingSettingsPage />} />
+          <Route path="appointments/:id" element={<AppointmentPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+          <Route path="branches" element={<BranchesPage />} />
+          <Route path="branches/new" element={<BranchFormPage />} />
+          <Route path="branches/:id" element={<BranchFormPage />} />
+          <Route path="services" element={<ServicesPage />} />
+          <Route path="services/new" element={<ServiceFormPage />} />
+          <Route path="services/categories" element={<CategoriesPage />} />
+          <Route path="services/:id" element={<ServiceFormPage />} />
+          <Route path="staff" element={<StaffPage />} />
+          <Route path="staff/new" element={<StaffFormPage />} />
+          <Route path="staff/:id" element={<StaffFormPage />} />
+          <Route path="staff/:id/schedule" element={<StaffSchedulePage />} />
+          <Route path="team" element={<TeamPage />} />
+          <Route path="my-schedule" element={<MySchedulePage />} />
+          <Route path="preview" element={<PreviewPage />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
   );
 }

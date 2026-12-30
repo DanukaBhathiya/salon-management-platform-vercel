@@ -55,6 +55,7 @@ export async function startTestApp(redisIndex: number) {
     FRONTEND_ORIGIN: ORIGIN,
     WEB_APP_URL: ORIGIN,
     SWAGGER_ENABLED: 'true',
+    BOOKING_LINK_SECRET: 'integration-test-booking-link-secret',
     JWT_ACCESS_SECRET: 'integration-test-secret-integration-test',
     SMTP_URL: services.smtp,
     MAIL_FROM: 'test@salon.test',

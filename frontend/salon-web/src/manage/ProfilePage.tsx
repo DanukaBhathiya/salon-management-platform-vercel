@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { useSession } from '../auth/session';
 import { Button, Checkbox, Field, FieldGroup, FormError, Page, Select, TextArea } from '../components/ui';
 import { useApiForm } from '../components/useApiForm';
-import { canManage, fetchSalonCategories, type SalonProfile, type Tenant } from './api';
+import { fetchCategories } from '../booking/api';
+import { canManage, type SalonProfile, type Tenant } from './api';
 import { SalonImages } from './SalonImages';
 import { QueryState } from './QueryState';
 import { useBusiness, useBusinessMutation, useBusinessQuery } from './useBusiness';
@@ -32,7 +33,7 @@ export function ProfilePage() {
   const { api } = useBusiness();
   const profile = useBusinessQuery(['profile'], api.profile);
   const tenant = useBusinessQuery(['tenant'], api.tenant);
-  const categories = useQuery({ queryKey: ['salon-categories'], queryFn: fetchSalonCategories, staleTime: Infinity });
+  const categories = useQuery({ queryKey: ['salon-categories'], queryFn: fetchCategories, staleTime: Infinity });
 
   return (
     <Page wide title="Profile">

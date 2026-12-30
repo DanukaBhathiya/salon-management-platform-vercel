@@ -1,3 +1,4 @@
+import type { Availability, BookingItem, PublicSalon, Status as AppointmentStatus } from '../booking/api';
 import { authorized, sendFile, type TenantRole } from '../lib/api';
 
 export type Status = 'ACTIVE' | 'INACTIVE';
@@ -66,36 +67,6 @@ export interface SalonProfile {
   publishedAt: string | null;
   onboarding: { step: OnboardingStep; done: boolean }[];
 }
-export interface PublicSalon {
-  name: string;
-  slug: string;
-  description: string | null;
-  phone: string | null;
-  email: string | null;
-  categories: string[];
-  timezone: string;
-  currency: string;
-  branches: Pick<Branch, 'id' | 'name' | 'address' | 'city' | 'phone' | 'openingHours'>[];
-  services: {
-    id: string;
-    name: string;
-    description: string | null;
-    category: string | null;
-    durationMinutes: number;
-    price: string;
-    branchIds: string[];
-  }[];
-  staff: {
-    id: string;
-    name: string;
-    jobTitle: string | null;
-    photoUrl: string | null;
-    branchIds: string[];
-    serviceIds: string[];
-  }[];
-  logoUrl: string | null;
-  galleryUrls: string[];
-}
 export interface EmployeeInput {
   fullName: string;
   jobTitle: string;
@@ -152,6 +123,61 @@ export interface Invitation extends InvitationInput {
   id: string;
   expiresAt: string;
 }
+export interface BookingSettings {
+  slotMinutes: number;
+  minNoticeMinutes: number;
+  maxAdvanceDays: number;
+  changeNoticeMinutes: number;
+  autoConfirm: boolean;
+}
+export type AppointmentAction = 'confirm' | 'check-in' | 'start' | 'complete' | 'no-show' | 'cancel' | 'reschedule';
+export interface Appointment {
+  id: string;
+  reference: string;
+  status: AppointmentStatus;
+  source: 'ONLINE' | 'STAFF';
+  startsAt: string;
+  endsAt: string;
+  branch: { id: string; name: string };
+  employee: { id: string; name: string };
+  customer: { id: string; name: string; phone: string | null; email: string | null };
+  items: BookingItem[];
+  totalPrice: string;
+  currency: string;
+  customerNote: string | null;
+  staffNote: string | null;
+  actions: AppointmentAction[];
+}
+export interface AppointmentDetails extends Appointment {
+  timezone: string;
+  history: {
+    fromStatus: AppointmentStatus | null;
+    toStatus: AppointmentStatus;
+    previousStartsAt: string | null;
+    actor: 'CUSTOMER' | 'STAFF';
+    actorName: string | null;
+    reason: string | null;
+    at: string;
+  }[];
+}
+export interface AppointmentInput {
+  branchId: string;
+  serviceIds: string[];
+  employeeId: string | null;
+  startsAt: string;
+  requestId: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  staffNote: string;
+}
+export interface AppointmentFilter {
+  from: string;
+  to: string;
+  branchId: string;
+  employeeId: string;
+  page: number;
+}
 export interface Tenant {
   id: string;
   name: string;
@@ -166,7 +192,6 @@ export interface PageOf<T> {
 }
 
 export const createBusiness = (name: string) => authorized<Tenant>('/tenants', 'POST', { name });
-export const fetchSalonCategories = () => authorized<{ code: string; name: string }[]>('/salon-categories', 'GET');
 
 export const acceptInvitation = (token: string) => authorized<{ tenantId: string }>('/invitations/accept', 'POST', { token });
 
@@ -198,6 +223,7 @@ export function salonApi(tenantId: string) {
       call<PageOf<T>>('GET', `${path}?page=${page}&pageSize=${pageSize}`);
   const branches = list<Branch>('/branches');
   const services = list<Service>('/services');
+  const employees = list<Employee>('/employees');
   /** The file goes straight to storage. The server then checks it and publishes a clean copy. */
   const upload = async (path: string, file: File, details: object = {}) => {
     const { id, uploadUrl } = await call<{ id: string; uploadUrl: string }>('POST', path, {
@@ -229,7 +255,8 @@ export function salonApi(tenantId: string) {
     categories: () => call<Category[]>('GET', '/service-categories'),
     saveCategory: (id: string | undefined, name: string) => save<Category>('/service-categories', id, { name }),
     deleteCategory: (id: string) => call<null>('DELETE', `/service-categories/${id}`),
-    employees: list<Employee>('/employees'),
+    employees,
+    allEmployees: () => everything(employees),
     employee: (id: string) => call<Employee>('GET', `/employees/${id}`),
     saveEmployee: (id: string | undefined, body: EmployeeInput) => save<Employee>('/employees', id, body),
     archiveEmployee: (id: string) => call<null>('DELETE', `/employees/${id}`),
@@ -243,6 +270,24 @@ export function salonApi(tenantId: string) {
     deletePhoto: (id: string, fileId: string) => call<null>('DELETE', `/employees/${id}/photo/${fileId}`),
     uploadSalonImage: (kind: 'LOGO' | 'GALLERY', file: File) => upload('/salon/images', file, { kind }),
     deleteSalonImage: (id: string) => call<null>('DELETE', `/salon/images/${id}`),
+    bookingSettings: () => call<BookingSettings>('GET', '/salon/booking-settings'),
+    saveBookingSettings: (body: BookingSettings) => call<BookingSettings>('PUT', '/salon/booking-settings', body),
+    appointments: ({ from, to, page, branchId, employeeId }: AppointmentFilter) => {
+      const query = new URLSearchParams({ from, to, page: String(page), pageSize: '50' });
+      if (branchId) query.set('branchId', branchId);
+      if (employeeId) query.set('employeeId', employeeId);
+      return call<PageOf<Appointment> & { timezone: string }>('GET', `/appointments?${query}`);
+    },
+    appointment: (id: string) => call<AppointmentDetails>('GET', `/appointments/${id}`),
+    createAppointment: (body: AppointmentInput) => call<AppointmentDetails>('POST', '/appointments', body),
+    slots: (query: URLSearchParams) => call<Availability>('GET', `/appointments/availability?${query}`),
+    rescheduleSlots: (id: string, date: string, employeeId: string) =>
+      call<Availability>('GET', `/appointments/${id}/availability?${new URLSearchParams({ date, ...(employeeId ? { employeeId } : {}) })}`),
+    reschedule: (id: string, body: { startsAt: string; employeeId: string | null }) =>
+      call<AppointmentDetails>('POST', `/appointments/${id}/reschedule`, body),
+    act: (id: string, action: Exclude<AppointmentAction, 'reschedule'>, body: { reason?: string } = {}) =>
+      call<AppointmentDetails>('POST', `/appointments/${id}/${action}`, body),
+    saveStaffNote: (id: string, staffNote: string) => call<AppointmentDetails>('PUT', `/appointments/${id}/staff-note`, { staffNote }),
     members: list<Member>('/members'),
     saveMember: (id: string, body: BranchAccess & { roles: TenantRole[] }) => call<Member>('PUT', `/members/${id}/roles`, body),
     removeMember: (id: string) => call<null>('DELETE', `/members/${id}`),

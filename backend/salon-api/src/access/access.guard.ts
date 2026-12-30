@@ -36,10 +36,12 @@ export class AccessGuard implements CanActivate {
     if (rule.kind === 'public') return true;
 
     const request = context.switchToHttp().getRequest<Request>();
+    // An expired sign-in is refused, not ignored, so that the browser renews it.
+    if (rule.kind === 'visitor' && !request.get('authorization')) return true;
     const log = getRequestContext();
     request.auth = await this.authenticate(request);
     if (log) log.userId = request.auth.userId;
-    if (rule.kind === 'user') return true;
+    if (rule.kind !== 'tenant') return true;
 
     request.tenant = await this.resolveTenant(request, request.auth);
     if (log) log.tenantId = request.tenant.tenantId;

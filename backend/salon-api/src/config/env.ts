@@ -36,6 +36,11 @@ export class BaseEnv {
 
   @Matches(/^[a-z0-9-]+$/, { message: 'STORAGE_PRIVATE_BUCKET must use small letters, numbers and hyphens' })
   STORAGE_PRIVATE_BUCKET: string = 'private-uploads';
+
+  /** Makes the secret links to guest bookings. Changing it stops earlier links from working. */
+  @IsString({ message: 'BOOKING_LINK_SECRET is required' })
+  @MinLength(32, { message: 'BOOKING_LINK_SECRET must have at least 32 characters' })
+  BOOKING_LINK_SECRET!: string;
 }
 
 export class ApiEnv extends BaseEnv {
