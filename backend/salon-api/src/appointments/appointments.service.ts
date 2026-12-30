@@ -66,6 +66,12 @@ export const searchFor = (
 });
 
 /** Appointments as the salon's staff work with them. */
+/** A manager limited to some branches sees the people who booked there. */
+export const visibleCustomers = (tenant: TenantContext): Prisma.CustomerWhereInput => ({
+  tenantId: tenant.tenantId,
+  ...(tenant.branchIds ? { appointments: { some: { branchId: { in: tenant.branchIds } } } } : {}),
+});
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -153,8 +159,9 @@ export class AppointmentsService {
       const { timezone, currency } = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } });
       const { services, length } = await this.engine.services(tx, { tenantId, branchId, serviceIds, publicOnly: false });
       const contact = { fullName: dto.fullName, phone: dto.phone, email: dto.email };
+      // Never someone with an account: they only typed this number, so it may be another person's.
       const known = dto.phone
-        ? await tx.customer.findFirst({ where: { tenantId, phone: dto.phone }, orderBy: { createdAt: 'asc' }, select: { id: true } })
+        ? await tx.customer.findFirst({ where: { AND: [visibleCustomers(tenant), { userId: null, phone: dto.phone }] }, orderBy: { createdAt: 'asc' }, select: { id: true } })
         : null;
       const customer = known ?? (await tx.customer.create({ data: { tenantId, ...contact }, select: { id: true } }));
       const id = await this.engine.create(tx, {

@@ -8,3 +8,5 @@ backend/salon-api/src/generated/
 .vercel/
 *.log
 *.tsbuildinfo
+*.dump
+*.dump.partial

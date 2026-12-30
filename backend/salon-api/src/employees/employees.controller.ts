@@ -130,6 +130,7 @@ export class EmployeesController {
   @Post(':id/photo/:fileId/complete')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('employee:manage')
+  @RateLimit({ by: 'user', limit: 120, windowSeconds: 3600 })
   @ApiEnvelope(ImageDto)
   async completePhoto(
     @CurrentTenant() tenant: TenantContext,

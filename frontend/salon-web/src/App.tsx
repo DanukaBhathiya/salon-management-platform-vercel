@@ -8,6 +8,7 @@ import { SalonPage } from './booking/SalonPage';
 import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
 import { AccountDetailsPage } from './pages/AccountDetailsPage';
 import { AccountPage } from './pages/AccountPage';
+import { DeleteAccountPage } from './pages/DeleteAccountPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
@@ -69,6 +70,14 @@ export function App() {
         <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="verify-email" element={<VerifyEmailPage />} />
         <Route path="accept-invitation" element={<AcceptInvitationPage />} />
+        <Route
+          path="account/delete"
+          element={
+            <RequireSession>
+              <DeleteAccountPage />
+            </RequireSession>
+          }
+        />
         <Route
           path="account/details"
           element={

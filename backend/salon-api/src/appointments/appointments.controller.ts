@@ -2,8 +2,12 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post
 import { ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentAuth, CurrentTenant, RequirePermission, type TenantContext } from '../access/access.decorators.js';
 import { ApiEnvelope } from '../common/api/response.js';
+import { RateLimit } from '../common/rate-limit/rate-limit.guard.js';
 import { AppointmentDetailsDto, AppointmentPageDto, AppointmentQuery, AvailabilityDto, AvailabilityQuery, CreateAppointmentDto, NewAvailabilityQuery, ReasonDto, RescheduleDto, StaffNoteDto } from './appointment.dto.js';
 import { AppointmentsService } from './appointments.service.js';
+
+/** These send an email. A busy front desk stays far below this. */
+const EMAILS_CUSTOMER = { by: 'user', limit: 300, windowSeconds: 3600 } as const;
 
 /** Employees see and update only their own appointments. */
 @ApiTags('appointments')
@@ -28,6 +32,7 @@ export class AppointmentsController {
 
   @Post()
   @RequirePermission('appointment:manage')
+  @RateLimit(EMAILS_CUSTOMER)
   @ApiEnvelope(AppointmentDetailsDto, HttpStatus.CREATED)
   create(
     @CurrentTenant() tenant: TenantContext,
@@ -58,6 +63,7 @@ export class AppointmentsController {
   @Post(':id/reschedule')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('appointment:manage')
+  @RateLimit(EMAILS_CUSTOMER)
   @ApiEnvelope(AppointmentDetailsDto)
   reschedule(
     @CurrentTenant() tenant: TenantContext,
@@ -82,6 +88,7 @@ export class AppointmentsController {
   @Post(':id/confirm')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('appointment:manage')
+  @RateLimit(EMAILS_CUSTOMER)
   @ApiEnvelope(AppointmentDetailsDto)
   confirm(@CurrentTenant() tenant: TenantContext, @CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.appointments.act(tenant, auth.userId, id, 'confirm');
@@ -90,6 +97,7 @@ export class AppointmentsController {
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('appointment:manage')
+  @RateLimit(EMAILS_CUSTOMER)
   @ApiEnvelope(AppointmentDetailsDto)
   cancel(
     @CurrentTenant() tenant: TenantContext,

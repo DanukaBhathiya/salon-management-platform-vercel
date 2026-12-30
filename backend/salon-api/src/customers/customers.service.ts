@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TenantContext } from '../access/access.types.js';
-import { visibleAppointments } from '../appointments/appointments.service.js';
+import { visibleAppointments, visibleCustomers } from '../appointments/appointments.service.js';
 import { ACTIVE_STATUSES } from '../appointments/status.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
@@ -10,12 +10,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { CustomerDetailsDto, CustomerPageDto, CustomerQuery } from './customer.dto.js';
 
 const SELECT = { id: true, fullName: true, phone: true, email: true } as const;
-
-/** A manager limited to some branches sees the people who booked there. */
-const visibleCustomers = (tenant: TenantContext): Prisma.CustomerWhereInput => ({
-  tenantId: tenant.tenantId,
-  ...(tenant.branchIds ? { appointments: { some: { branchId: { in: tenant.branchIds } } } } : {}),
-});
 
 @Injectable()
 export class CustomersService {
@@ -69,7 +63,30 @@ export class CustomersService {
     });
     return this.get(tenant, id);
   }
+
+  /** For a customer who asks to be forgotten. Prices and times stay for the salon's records. */
+  async erase({ tenantId }: TenantContext, actorUserId: string, id: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      // Booking for this customer needs the row too, so it cannot happen at the same time.
+      const found = await tx.$queryRaw<unknown[]>`SELECT 1 FROM customers WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid FOR UPDATE`;
+      if (found.length === 0) throw notFound();
+      const where = { tenantId, customerId: id };
+      const upcoming = await tx.appointment.count({ where: { ...where, status: { in: [...ACTIVE_STATUSES] }, endsAt: { gt: new Date() } } });
+      if (upcoming > 0) {
+        throw new ApiException(HttpStatus.CONFLICT, 'UPCOMING_APPOINTMENTS', 'This customer has upcoming appointments. Complete or cancel them first.');
+      }
+      await tx.customer.update({ where: { id }, data: { userId: null, fullName: ERASED_NAME, phone: null, email: null, note: null } });
+      await tx.appointment.updateMany({
+        where,
+        data: { contactName: ERASED_NAME, contactPhone: null, contactEmail: null, customerNote: null, staffNote: null },
+      });
+      await tx.appointmentStatusHistory.updateMany({ where: { tenantId, appointment: { customerId: id }, reason: { not: null } }, data: { reason: null } });
+      await this.audit.record(tx, { action: 'customer.erased', tenantId, actorUserId, targetType: 'customer', targetId: id });
+    });
+  }
 }
+
+const ERASED_NAME = 'Deleted customer';
 
 const notFound = () => new ApiException(HttpStatus.NOT_FOUND, 'CUSTOMER_NOT_FOUND', 'The customer was not found.');
 

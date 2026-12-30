@@ -54,6 +54,8 @@ export class MediaService {
     } as const;
     const file = await this.prisma.fileObject.findFirst({ where: pending });
     if (!file) throw this.notFound();
+    // Before the expensive work, and again when saving.
+    if (file.purpose === 'SALON_GALLERY') await this.assertGalleryHasRoom(this.prisma, tenantId);
     const upload = await this.storage.readUpload(file.objectKey);
     if (!upload) throw new ApiException(HttpStatus.CONFLICT, 'UPLOAD_MISSING', 'The file has not been uploaded yet.');
 

@@ -9,7 +9,7 @@ import type { ActionTokenPurpose } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ACCOUNT_MAIL_QUEUE } from '../queue/queue.constants.js';
 import type { AccountMailJob } from './account-mail.queue.js';
-import { MailSender } from './mail-sender.js';
+import { mailErrorCode, type MailMessage, MailSender } from './mail-sender.js';
 
 const MAIL: Record<ActionTokenPurpose, { minutes: number; path: string; subject: string; body: (link: string) => string }> = {
   EMAIL_VERIFICATION: {
@@ -57,7 +57,7 @@ export class AccountMailProcessor extends WorkerHost {
       where: { id },
       select: { email: true, tenant: { select: { name: true } } },
     });
-    await this.sender.send({
+    await this.send({
       to: invitation.email,
       subject: `Join ${singleLine(invitation.tenant.name)}`,
       text: `You have been invited to join ${singleLine(invitation.tenant.name)}. This link works for 7 days.\n\n${this.link('/accept-invitation', token)}\n\nIf you did not expect this, ignore this email.`,
@@ -75,7 +75,17 @@ export class AccountMailProcessor extends WorkerHost {
     await this.prisma.actionToken.create({
       data: { userId, purpose, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + mail.minutes * 60_000) },
     });
-    await this.sender.send({ to: user.email, subject: mail.subject, text: mail.body(this.link(mail.path, token)) });
+    await this.send({ to: user.email, subject: mail.subject, text: mail.body(this.link(mail.path, token)) });
+  }
+
+  private async send(message: MailMessage): Promise<void> {
+    try {
+      await this.sender.send(message);
+    } catch (error) {
+      // Without the cause: its text can contain the address.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error(`The email provider refused it (${mailErrorCode(error)})`);
+    }
   }
 
   /** After "#", so that the token is not sent to servers or saved in their logs. */

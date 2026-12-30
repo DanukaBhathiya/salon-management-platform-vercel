@@ -6,7 +6,8 @@ import { ApiEnvelope } from '../common/api/response.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
 import { RateLimit } from '../common/rate-limit/rate-limit.guard.js';
 import { ACCESS_TOKEN_SECONDS, AccessTokenService } from './access-token.service.js';
-import { AuthResultDto, ChangePasswordDto, CurrentUserDto, EmailDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './auth.dto.js';
+import { AccountDeletionService } from './account-deletion.service.js';
+import { AuthResultDto, ChangePasswordDto, CurrentUserDto, DeleteAccountDto, EmailDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './auth.dto.js';
 import { AuthService } from './auth.service.js';
 import { clearRefreshCookie, readRefreshCookie, setRefreshCookie, TrustedOriginGuard } from './refresh-cookie.js';
 import { type IssuedSession, SessionService } from './session.service.js';
@@ -22,10 +23,12 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
     private readonly tokens: AccessTokenService,
+    private readonly deletion: AccountDeletionService,
   ) {}
 
   @Post('register')
   @Public()
+  @UseGuards(TrustedOriginGuard)
   @RateLimit({ by: 'ip', limit: 30, windowSeconds: HOUR })
   @Header('Cache-Control', 'no-store')
   @ApiEnvelope(AuthResultDto, HttpStatus.CREATED)
@@ -36,9 +39,12 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @Public()
+  // Otherwise another site could sign a visitor in to the attacker's account.
+  @UseGuards(TrustedOriginGuard)
   @RateLimit(
     { by: 'email-ip', limit: 10, windowSeconds: 15 * MINUTES },
-    { by: 'email', limit: 50, windowSeconds: 15 * MINUTES },
+    // High, because anyone can use it up and lock the owner out.
+    { by: 'email', limit: 200, windowSeconds: 15 * MINUTES },
     { by: 'ip', limit: 100, windowSeconds: 15 * MINUTES },
   )
   @Header('Cache-Control', 'no-store')
@@ -100,7 +106,7 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(HttpStatus.ACCEPTED)
   @Public()
-  @RateLimit({ by: 'email', limit: 5, windowSeconds: HOUR }, { by: 'ip', limit: 60, windowSeconds: HOUR })
+  @RateLimit({ by: 'email-ip', limit: 5, windowSeconds: HOUR }, { by: 'email', limit: 20, windowSeconds: HOUR }, { by: 'ip', limit: 60, windowSeconds: HOUR })
   @ApiEnvelope(undefined, HttpStatus.ACCEPTED)
   async forgotPassword(@Body() dto: EmailDto): Promise<void> {
     await this.auth.forgotPassword(dto.email);
@@ -122,6 +128,21 @@ export class AuthController {
   @ApiEnvelope()
   async changePassword(@CurrentAuth() auth: AuthContext, @Body() dto: ChangePasswordDto): Promise<void> {
     await this.auth.changePassword(auth.userId, auth.sessionId, dto);
+  }
+
+  /** Cannot be undone. */
+  @Post('delete-account')
+  @HttpCode(HttpStatus.OK)
+  @SignedIn()
+  @RateLimit({ by: 'user', limit: 10, windowSeconds: HOUR })
+  @ApiEnvelope()
+  async deleteAccount(
+    @CurrentAuth() auth: AuthContext,
+    @Body() { password }: DeleteAccountDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    await this.deletion.delete(auth.userId, password);
+    clearRefreshCookie(response);
   }
 
   @Get('me')

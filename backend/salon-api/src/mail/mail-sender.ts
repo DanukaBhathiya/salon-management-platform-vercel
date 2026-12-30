@@ -11,6 +11,12 @@ export interface MailMessage {
   id?: string;
 }
 
+/** The provider's own text can contain the address, so only the code may be logged or stored. */
+export function mailErrorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code.slice(0, 60) : 'UNKNOWN';
+}
+
 /** The provider boundary. Replace the bound implementation to change provider. */
 export abstract class MailSender {
   /** Returns the provider's reference for the message. */

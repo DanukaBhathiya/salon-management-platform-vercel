@@ -98,6 +98,7 @@ export class SalonController {
   @Post('salon/images/:id/complete')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('salon:update')
+  @RateLimit({ by: 'user', limit: 120, windowSeconds: 3600 })
   @ApiEnvelope(ImageDto)
   completeImage(
     @CurrentTenant() tenant: TenantContext,

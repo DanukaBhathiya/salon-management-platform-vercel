@@ -13,6 +13,7 @@ import { NotificationProcessor } from './notifications/notification.processor.js
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ACCOUNT_MAIL_QUEUE, FILE_CLEANUP_QUEUE, NOTIFICATION_QUEUE, SYSTEM_QUEUE } from './queue/queue.constants.js';
 import { SystemProcessor } from './queue/system.processor.js';
+import { RedisModule } from './redis/redis.module.js';
 import { StorageModule } from './storage/storage.module.js';
 
 /** Background jobs. Runs as a persistent process, separately from the API. */
@@ -20,6 +21,7 @@ import { StorageModule } from './storage/storage.module.js';
   imports: [
     appConfig(WorkerEnv),
     PrismaModule,
+    RedisModule,
     StorageModule,
     NotificationOutboxModule,
     BullModule.forRootAsync({

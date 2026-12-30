@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project unit",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "test:load": "node test/load-test.ts"
   },
   "dependencies": {
     "@nestjs/bullmq": "^12.1.0",
