@@ -7,6 +7,7 @@ import type { PageQuery } from '../common/api/pagination.js';
 import { ApiException, invalidField } from '../common/exceptions/api.exception.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertRoomFor } from '../subscriptions/entitlements.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
 import type { BranchDto, BranchPageDto, OpeningPeriodDto, SaveBranchDto } from './branch.dto.js';
 import { findOpeningHoursProblem, toMinutes, toTime } from './opening-hours.js';
@@ -62,6 +63,8 @@ export class BranchesService {
   create({ tenantId }: TenantContext, actorUserId: string, { openingHours, ...data }: SaveBranchDto): Promise<BranchDto> {
     this.assertValidHours(openingHours);
     return this.prisma.$transaction(async (tx) => {
+      await lockTenant(tx, tenantId);
+      if (data.status === 'ACTIVE') await assertRoomFor(tx, tenantId, 'branch');
       const { id } = await tx.branch.create({ data: { ...data, tenantId } });
       await this.replaceHours(tx, tenantId, id, openingHours);
       await this.record(tx, 'branch.created', tenantId, actorUserId, id);
@@ -77,7 +80,8 @@ export class BranchesService {
   ): Promise<BranchDto> {
     this.assertValidHours(openingHours);
     return this.prisma.$transaction(async (tx) => {
-      // Also locks the row, so two saves cannot mix their opening hours.
+      await lockTenant(tx, tenantId);
+      if (data.status === 'ACTIVE') await assertRoomFor(tx, tenantId, 'branch', id);
       const { count } = await tx.branch.updateMany({ where: { id, tenantId, status: { not: 'ARCHIVED' } }, data });
       if (count === 0) throw notFound();
       await this.replaceHours(tx, tenantId, id, openingHours);

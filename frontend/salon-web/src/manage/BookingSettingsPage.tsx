@@ -69,7 +69,7 @@ function SettingsForm({ settings }: { settings: BookingSettings }) {
       />
       <Field
         label="Email a reminder before the appointment (hours)"
-        hint="For new bookings, including those your team adds. Enter 0 for no reminders."
+        hint="For new bookings, including those your team adds. Enter 0 for no reminders. Your plan must include them."
         {...number}
         {...field('reminderHours', { valueAsNumber: true })}
       />

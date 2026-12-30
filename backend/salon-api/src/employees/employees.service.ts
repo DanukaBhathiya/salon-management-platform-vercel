@@ -8,6 +8,7 @@ import { ApiException, invalidField } from '../common/exceptions/api.exception.j
 import type { Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertRoomFor } from '../subscriptions/entitlements.js';
 import { lockTenant } from '../tenants/lock-tenant.js';
 import type { EmployeeDto, EmployeePageDto, SaveEmployeeDto } from './employee.dto.js';
 
@@ -63,6 +64,7 @@ export class EmployeesService {
     return this.prisma.$transaction(async (tx) => {
       await lockTenant(tx, tenantId);
       await this.assertLinks(tx, tenant, dto);
+      if (data.status === 'ACTIVE') await assertRoomFor(tx, tenantId, 'employee');
       const { id } = await tx.employee.create({ data: { ...data, tenantId } });
       await tx.employeeBranch.createMany({ data: branchIds.map((branchId) => ({ tenantId, employeeId: id, branchId })) });
       await tx.employeeService.createMany({ data: serviceIds.map((serviceId) => ({ tenantId, employeeId: id, serviceId })) });
@@ -77,6 +79,7 @@ export class EmployeesService {
       await lockTenant(tx, tenantId);
       await findEditableEmployee(tx, tenant, id);
       await this.assertLinks(tx, tenant, dto, id);
+      if (data.status === 'ACTIVE') await assertRoomFor(tx, tenantId, 'employee', id);
       await tx.employee.update({ where: { id }, data });
       // Kept assignments must stay in place, because deleting one also deletes its working hours.
       await tx.employeeBranch.deleteMany({ where: { tenantId, employeeId: id, branchId: { notIn: branchIds } } });

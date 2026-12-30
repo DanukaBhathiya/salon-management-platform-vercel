@@ -22,3 +22,4 @@ export { ActivityPage } from './ActivityPage';
 export { CustomerPage } from './CustomerPage';
 export { CustomersPage } from './CustomersPage';
 export { ReportsPage } from './ReportsPage';
+export { PlanPage } from './PlanPage';

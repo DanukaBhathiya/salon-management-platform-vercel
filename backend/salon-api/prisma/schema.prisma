@@ -78,6 +78,7 @@ model User {
   auditLogs     AuditLog[]
   customers     Customer[]
   statusChanges AppointmentStatusHistory[]
+  payments      Payment[]
 
   @@map("users")
 }
@@ -152,6 +153,8 @@ model Tenant {
   customers         Customer[]
   appointments      Appointment[]
   notifications     Notification[]
+  subscription      Subscription?
+  invoices          Invoice[]
 
   @@map("tenants")
 }
@@ -626,12 +629,12 @@ model Appointment {
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant   Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  branch   Branch                     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
-  employee Employee                   @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
-  customer Customer                   @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
-  items    AppointmentItem[]
-  history  AppointmentStatusHistory[]
+  tenant        Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch        Branch                     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  employee      Employee                   @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict)
+  customer      Customer                   @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  items         AppointmentItem[]
+  history       AppointmentStatusHistory[]
   notifications Notification[]
 
   @@unique([tenantId, id])
@@ -756,4 +759,123 @@ model NotificationAttempt {
 
   @@index([tenantId, notificationId])
   @@map("notification_attempts")
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+/// Things a plan can include. The code checks these, never a plan's name.
+enum PlanFeature {
+  ADVANCED_REPORTS
+  REMINDERS
+}
+
+/// Sold by the platform and managed by Super Admins. Not tenant-owned.
+/// Changes apply at once to every business on the plan.
+model Plan {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String          @unique
+  description   String?
+  price         Decimal         @db.Decimal(12, 2)
+  currency      String          @default("LKR") @db.Char(3)
+  interval      BillingInterval @default(MONTH)
+  /// 0 offers no trial.
+  trialDays     Int             @default(0) @map("trial_days") @db.SmallInt
+  /// Limits count active records. Null means no limit.
+  branchLimit   Int?            @map("branch_limit")
+  employeeLimit Int?            @map("employee_limit")
+  serviceLimit  Int?            @map("service_limit")
+  features      PlanFeature[]
+  /// Businesses can choose it.
+  isActive      Boolean         @default(false) @map("is_active")
+  /// The free plan for new businesses and after a paid plan ends. Exactly one, enforced in the migration.
+  isDefault     Boolean         @default(false) @map("is_default")
+  sortOrder     Int             @default(0) @map("sort_order") @db.SmallInt
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  subscriptions Subscription[]
+  invoices      Invoice[]
+
+  @@map("plans")
+}
+
+/// One per tenant. Its state follows from these dates, so nothing has to run when a plan ends.
+model Subscription {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @unique @map("tenant_id") @db.Uuid
+  planId      String    @map("plan_id") @db.Uuid
+  isTrial     Boolean   @default(false) @map("is_trial")
+  /// Null means that it does not end.
+  endsAt      DateTime? @map("ends_at") @db.Timestamptz(3)
+  /// Each business gets one trial.
+  trialUsedAt DateTime? @map("trial_used_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+  @@index([endsAt])
+  @@map("subscriptions")
+}
+
+enum InvoiceStatus {
+  OPEN
+  PAID
+  VOID
+}
+
+/// For the salon's plan, never for a customer's booking. The price is copied when it is made.
+model Invoice {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number      Int             @unique @default(autoincrement())
+  tenantId    String          @map("tenant_id") @db.Uuid
+  planId      String          @map("plan_id") @db.Uuid
+  planName    String          @map("plan_name")
+  interval    BillingInterval
+  amount      Decimal         @db.Decimal(12, 2)
+  currency    String          @db.Char(3)
+  status      InvoiceStatus   @default(OPEN)
+  /// The time that was paid for. Set with the payment.
+  periodStart DateTime?       @map("period_start") @db.Timestamptz(3)
+  periodEnd   DateTime?       @map("period_end") @db.Timestamptz(3)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan    Plan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payment Payment?
+
+  @@unique([tenantId, id])
+  @@index([status, createdAt])
+  @@map("invoices")
+}
+
+/// Never holds card data. An online provider would add its own reference here.
+enum PaymentMethod {
+  BANK_TRANSFER
+}
+
+model Payment {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String        @map("tenant_id") @db.Uuid
+  invoiceId        String        @map("invoice_id") @db.Uuid
+  method           PaymentMethod
+  reference        String
+  amount           Decimal       @db.Decimal(12, 2)
+  currency         String        @db.Char(3)
+  recordedByUserId String        @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  invoice    Invoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  recordedBy User    @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  /// An invoice is paid once.
+  @@unique([tenantId, invoiceId])
+  @@index([createdAt])
+  @@map("payments")
 }

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantRole } from '../lib/api';
 import { click, fail, type Handler, ok, start, type, user } from '../test/start';
 
+import { subscription } from '../test/plans';
+
 const T = 'tenant-1';
 const BASE = `/manage/${T}`;
 const as = (role: TenantRole, tenantStatus = 'ACTIVE') =>
@@ -35,7 +37,7 @@ const summary = {
   nextSevenDays: 0,
 };
 const open = (path: string, api: Record<string, Handler[]>, role: TenantRole = 'SALON_OWNER') =>
-  start(`${BASE}${path}`, { refresh: [as(role)], 'GET /reports/summary': [ok(summary)], ...api });
+  start(`${BASE}${path}`, { refresh: [as(role)], 'GET /reports/summary': [ok(summary)], 'GET /subscription': [ok(subscription)], ...api });
 
 afterEach(() => {
   cleanup();

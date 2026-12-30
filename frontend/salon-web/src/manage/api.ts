@@ -1,3 +1,4 @@
+import type { Invoice, Plan, SubscriptionState, Usage } from '../billing';
 import type { Availability, BookingItem, PublicSalon, Status as AppointmentStatus } from '../booking/api';
 import { authorized, sendFile, type TenantRole } from '../lib/api';
 
@@ -225,6 +226,18 @@ export interface RevenueReport {
   periods: PeriodValue[];
   total: PeriodValue;
 }
+export interface Subscription {
+  state: SubscriptionState;
+  plan: Plan;
+  chosenPlanName: string;
+  endsAt: string | null;
+  graceEndsAt: string | null;
+  trialAvailable: boolean;
+  usage: Usage;
+  plans: Plan[];
+  openInvoice: Invoice | null;
+  paymentInstructions: string | null;
+}
 export interface AuditEntry {
   id: string;
   action: string;
@@ -346,6 +359,10 @@ export function salonApi(tenantId: string) {
     summary: () => call<Summary>('GET', '/reports/summary'),
     appointmentReport: (query: URLSearchParams) => call<AppointmentReport>('GET', `/reports/appointments?${query}`),
     revenueReport: (query: URLSearchParams) => call<RevenueReport>('GET', `/reports/revenue?${query}`),
+    subscription: () => call<Subscription>('GET', '/subscription'),
+    invoices: list<Invoice>('/subscription/invoices'),
+    startTrial: (planId: string) => call<Subscription>('POST', '/subscription/trial', { planId }),
+    choosePlan: (planId: string) => call<Subscription>('POST', '/subscription/upgrade', { planId }),
     auditLogs: list<AuditEntry>('/audit-logs'),
     appointment: (id: string) => call<AppointmentDetails>('GET', `/appointments/${id}`),
     createAppointment: (body: AppointmentInput) => call<AppointmentDetails>('POST', '/appointments', body),

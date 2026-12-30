@@ -7,7 +7,7 @@ import type { Permission } from './permissions.js';
 export const ACCESS = 'access';
 export const TENANT_HEADER = 'X-Tenant-Id';
 
-export type AccessRule = { kind: 'public' } | { kind: 'visitor' } | { kind: 'user' } | { kind: 'tenant'; permission: Permission };
+export type AccessRule = { kind: 'public' } | { kind: 'visitor' } | { kind: 'user' } | { kind: 'platform' } | { kind: 'tenant'; permission: Permission };
 const access = (rule: AccessRule) => SetMetadata(ACCESS, rule);
 
 /** Anyone may call this. */
@@ -18,6 +18,9 @@ export const PublicOrSignedIn = () => applyDecorators(access({ kind: 'visitor' }
 
 /** Any signed-in user may call this. It must only touch that user's own data. */
 export const SignedIn = () => applyDecorators(access({ kind: 'user' }), ApiBearerAuth());
+
+/** Super Admins only. Gives no access to tenant endpoints. Every change must be audited. */
+export const SuperAdmin = () => applyDecorators(access({ kind: 'platform' }), ApiBearerAuth());
 
 /** Requires an active membership of the selected tenant whose roles grant the permission. */
 export const RequirePermission = (permission: Permission) =>

@@ -102,7 +102,11 @@ export async function startTestApp(redisIndex: number) {
   const createTenant = async (name: string) => {
     const owner = await register({ verified: true });
     const response = await as(owner).post('/tenants').send({ name }).expect(201);
-    return { owner, tenantId: dataOf<{ id: string }>(response).id };
+    const tenantId = dataOf<{ id: string }>(response).id;
+    // Without limits. Plans have their own tests.
+    const { id: planId } = await prisma.plan.findUniqueOrThrow({ where: { name: 'Business' } });
+    await prisma.subscription.update({ where: { tenantId }, data: { planId } });
+    return { owner, tenantId };
   };
 
   /** Skips the invitation, which has its own tests. Limited to some branches when they are given. */

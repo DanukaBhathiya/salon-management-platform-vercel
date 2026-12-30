@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { AccessTokenService } from '../auth/access-token.service.js';
 import { ApiException } from '../common/exceptions/api.exception.js';
 import { getRequestContext } from '../common/logging/request-context.js';
+import type { PlatformRole } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ACCESS, type AccessRule, TENANT_HEADER } from './access.decorators.js';
 import type { AuthContext, TenantContext } from './access.types.js';
@@ -39,8 +40,13 @@ export class AccessGuard implements CanActivate {
     // An expired sign-in is refused, not ignored, so that the browser renews it.
     if (rule.kind === 'visitor' && !request.get('authorization')) return true;
     const log = getRequestContext();
-    request.auth = await this.authenticate(request);
+    const { platformRole, ...auth } = await this.authenticate(request);
+    request.auth = auth;
     if (log) log.userId = request.auth.userId;
+    if (rule.kind === 'platform') {
+      if (platformRole !== 'SUPER_ADMIN' || !auth.emailVerified) throw new ForbiddenException();
+      return true;
+    }
     if (rule.kind !== 'tenant') return true;
 
     request.tenant = await this.resolveTenant(request, request.auth);
@@ -50,19 +56,19 @@ export class AccessGuard implements CanActivate {
   }
 
   /** Checks the session on every request, so sign-out and suspension apply at once. */
-  private async authenticate(request: Request): Promise<AuthContext> {
+  private async authenticate(request: Request): Promise<AuthContext & { platformRole: PlatformRole | null }> {
     const token = /^Bearer (\S+)$/i.exec(request.get('authorization') ?? '')?.[1];
     const claims = token ? await this.tokens.verify(token) : null;
     const session = claims
       ? await this.prisma.session.findUnique({
           where: { id: claims.sessionId, userId: claims.userId },
-          select: { revokedAt: true, expiresAt: true, user: { select: { status: true, emailVerifiedAt: true } } },
+          select: { revokedAt: true, expiresAt: true, user: { select: { status: true, emailVerifiedAt: true, platformRole: true } } },
         })
       : null;
     if (!claims || !session || session.revokedAt || session.expiresAt <= new Date() || session.user.status !== 'ACTIVE') {
       throw new ApiException(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to continue.');
     }
-    return { ...claims, emailVerified: session.user.emailVerifiedAt !== null };
+    return { ...claims, emailVerified: session.user.emailVerifiedAt !== null, platformRole: session.user.platformRole };
   }
 
   /** The header only selects a tenant. The membership row is what grants access. */
